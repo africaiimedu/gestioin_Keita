@@ -13,7 +13,8 @@
   background: #0c3d2e;
   border-radius: 14px;
   overflow: hidden;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 3 / 4;
+  max-height: 70vh;
   margin-bottom: 0.8rem;
 }
 .presence-camera video {
@@ -21,6 +22,19 @@
   height: 100%;
   object-fit: cover;
   display: block;
+  background: #0c3d2e;
+}
+.presence-viseur {
+  pointer-events: none;
+  position: absolute;
+  inset: 18% 16%;
+  border: 2px solid rgba(254, 171, 0, 0.95);
+  border-radius: 18px;
+  box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
+}
+@media (min-width: 760px) {
+  .presence-camera { aspect-ratio: 4 / 3; max-height: none; }
+  .presence-viseur { inset: 16% 22%; }
 }
 .presence-heures {
   display: grid;

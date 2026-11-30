@@ -1,24 +1,25 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=4">
+<link rel="stylesheet" href="/static/presence.css?v=6">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence" id="presence-app"
   data-csrf="{{ csrf }}"
   data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}">
   <h1>Présences par QR</h1>
-  <p class="intro">Flashez le QR du badge. Chaque passage enregistre le nom, le matricule, l'école, le programme et le niveau avec l'heure. Vous pouvez contrôler plusieurs fois dans la journée.</p>
+  <p class="intro">Flashez le QR du badge avec la caméra du téléphone. Chaque passage enregistre le nom, le matricule, l'école, le programme et le niveau avec l'heure.</p>
 
   <div class="panneau presence-scan presence-scan-seul">
     <h2>Scanner</h2>
     <div class="presence-camera">
-      <video id="presence-video" playsinline muted></video>
+      <video id="presence-video" playsinline webkit-playsinline muted autoplay></video>
       <canvas id="presence-canvas" hidden></canvas>
+      <div class="presence-viseur" aria-hidden="true"></div>
     </div>
-    <p class="aide" id="presence-camera-aide">La caméra reste ouverte : présentez les badges l'un après l'autre.</p>
+    <p class="aide" id="presence-camera-aide">Ouverture de la caméra… Autorisez l’accès si le téléphone le demande.</p>
     <form id="presence-manuel-scan" class="filtres">
-      <input name="code" id="presence-code" placeholder="Flashez le QR, ou collez le lien /id/…" maxlength="400" autocomplete="off" autofocus>
+      <input name="code" id="presence-code" placeholder="Ou collez le lien /id/… du badge" maxlength="400" autocomplete="off">
       <button type="submit">Pointer</button>
     </form>
     <p class="presence-file" id="presence-file" hidden></p>
@@ -41,5 +42,6 @@
     {% endif %}
   </p>
 </section>
-<script src="/static/presence.js?v=4" defer></script>
+<script src="/static/jsqr.min.js" defer></script>
+<script src="/static/presence.js?v=6" defer></script>
 {% endblock %}
