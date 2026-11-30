@@ -1,15 +1,15 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=9">
+<link rel="stylesheet" href="/static/presence.css?v=10">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence" id="presence-app"
   data-csrf="{{ csrf }}"
   data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}"
   data-debug="{{ 1 if request.query_params.get('debug') == '1' else 0 }}">
-  <h1>Présences par QR</h1>
-  <p class="intro">Sur iPhone, appuyez d’abord sur « Démarrer la caméra », puis présentez le QR du badge.</p>
+  <h1>Présences</h1>
+  <p class="intro">Démarrez la caméra, puis présentez le QR du badge.</p>
 
   <div class="panneau presence-scan presence-scan-seul">
     <h2>Scanner</h2>
@@ -21,32 +21,37 @@
     </div>
     <div class="presence-outils" id="presence-outils" hidden>
       <button type="button" class="bouton bouton-secondaire" id="presence-torche">Lampe</button>
-      <button type="button" class="bouton bouton-secondaire" id="presence-camera-switch">Changer de caméra</button>
+      <button type="button" class="bouton bouton-secondaire" id="presence-camera-switch">Caméra</button>
       <button type="button" class="bouton bouton-secondaire" id="presence-stop">Arrêter</button>
     </div>
     <p class="aide" id="presence-camera-aide">Appuyez sur « Démarrer la caméra », autorisez l’accès, puis visez le QR.</p>
 
-    <form id="presence-manuel-scan" class="filtres">
-      <input name="code" id="presence-code" placeholder="Coller le lien /id/… ou le jeton" maxlength="400" autocomplete="off">
-      <button type="submit">Pointer</button>
-    </form>
-    <form id="presence-matricule-scan" class="filtres">
-      <input name="matricule" id="presence-matricule" placeholder="Secours : matricule étudiant" maxlength="40" autocomplete="off">
-      <button type="submit">Pointer matricule</button>
-    </form>
-    <label class="presence-photo-btn bouton bouton-secondaire">
-      Photo du badge
-      <input type="file" id="presence-photo-input" accept="image/*" capture="environment" hidden>
-    </label>
-    <p class="presence-file" id="presence-file" hidden></p>
-  </div>
+    <div id="presence-resultat" class="presence-resultat" hidden role="status" aria-live="polite">
+      <img id="presence-photo" alt="" width="52" height="68" hidden>
+      <div>
+        <p class="presence-etat" id="presence-etat"></p>
+        <p class="presence-nom" id="presence-nom"></p>
+        <p class="presence-meta" id="presence-meta"></p>
+      </div>
+    </div>
 
-  <div id="presence-resultat" class="presence-resultat" hidden role="status" aria-live="polite">
-    <img id="presence-photo" alt="" width="96" height="128" hidden>
-    <div>
-      <p class="presence-etat" id="presence-etat"></p>
-      <p class="presence-nom" id="presence-nom"></p>
-      <p class="presence-meta" id="presence-meta"></p>
+    <div class="presence-secours">
+      <p class="presence-secours-titre">Secours</p>
+      <form id="presence-manuel-scan" class="filtres">
+        <input name="code" id="presence-code" placeholder="Lien /id/… ou jeton" maxlength="400" autocomplete="off">
+        <button type="submit">Pointer</button>
+      </form>
+      <form id="presence-matricule-scan" class="filtres">
+        <input name="matricule" id="presence-matricule" placeholder="Matricule étudiant" maxlength="40" autocomplete="off">
+        <button type="submit">Pointer</button>
+      </form>
+      <div class="presence-secours-actions">
+        <label class="presence-photo-btn bouton bouton-secondaire">
+          Photo du badge
+          <input type="file" id="presence-photo-input" accept="image/*" capture="environment" hidden>
+        </label>
+      </div>
+      <p class="presence-file" id="presence-file" hidden></p>
     </div>
   </div>
 
@@ -62,5 +67,5 @@
 </section>
 <script src="/static/qr-scanner.umd.min.js"></script>
 <script src="/static/jsqr.min.js?v=2"></script>
-<script src="/static/presence.js?v=9" defer></script>
+<script src="/static/presence.js?v=10" defer></script>
 {% endblock %}

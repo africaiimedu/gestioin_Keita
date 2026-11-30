@@ -1,21 +1,21 @@
 {% extends "base.html" %}
 {% block titre %}Rapports de présence{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=6">
+<link rel="stylesheet" href="/static/presence.css?v=10">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence presence-rapport">
   <header class="rapport-entete">
-    <img class="rapport-logo" src="/static/marque-identite.png" alt="Université AFRICAIIM" width="72" height="72">
+    <img class="rapport-logo" src="/static/marque-identite.png" alt="Université AFRICAIIM" width="48" height="48">
     <div class="rapport-entete-texte">
       <p class="rapport-marque">Université AFRICAIIM</p>
-      <h1>Rapport de présences</h1>
-      <p class="rapport-meta">{{ donnees.resume.ecole }} · {{ donnees.resume.niveau }} · {{ donnees.resume.periode }} · Édité le {{ donnees.resume.edite_le }}</p>
-      <p class="rapport-meta">Seuil d’alerte : présence &lt; {{ donnees.seuil }} % (absence &gt; {{ 100 - donnees.seuil }} %)</p>
+      <h1>Rapports présences</h1>
+      <p class="rapport-meta">{{ donnees.resume.ecole }} · {{ donnees.resume.niveau }} · {{ donnees.resume.periode }}</p>
+      <p class="rapport-meta">Édité le {{ donnees.resume.edite_le }} · Alerte si présence &lt; {{ donnees.seuil }} %</p>
     </div>
   </header>
 
-  <form method="get" class="filtres panneau rapport-filtres rapport-filtres-etendu">
+  <form method="get" class="panneau rapport-filtres rapport-filtres-etendu" autocomplete="off">
     <label>École
       <select name="ecole">
         <option value="">Toutes</option>
@@ -45,8 +45,12 @@
         <option value="asc" {% if filtres.ordre == 'asc' %}selected{% endif %}>Croissant</option>
       </select>
     </label>
-    <label>Du <input type="date" name="du" value="{{ filtres.du }}"></label>
-    <label>Au <input type="date" name="au" value="{{ filtres.au }}"></label>
+    <label>Du
+      <input type="date" name="du" value="{{ filtres.du }}">
+    </label>
+    <label>Au
+      <input type="date" name="au" value="{{ filtres.au }}">
+    </label>
     <button type="submit">Appliquer</button>
   </form>
 
