@@ -1,27 +1,43 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=8">
+<link rel="stylesheet" href="/static/presence.css?v=9">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence" id="presence-app"
   data-csrf="{{ csrf }}"
-  data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}">
+  data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}"
+  data-debug="{{ 1 if request.query_params.get('debug') == '1' else 0 }}">
   <h1>Présences par QR</h1>
-  <p class="intro">Flashez le QR du badge avec la caméra du téléphone. Chaque passage enregistre le nom, le matricule, l'école, le programme et le niveau avec l'heure.</p>
+  <p class="intro">Sur iPhone, appuyez d’abord sur « Démarrer la caméra », puis présentez le QR du badge.</p>
 
   <div class="panneau presence-scan presence-scan-seul">
     <h2>Scanner</h2>
-    <div class="presence-camera">
+    <div class="presence-camera" id="presence-camera-box">
       <video id="presence-video" playsinline webkit-playsinline muted autoplay></video>
       <canvas id="presence-canvas" hidden></canvas>
       <div class="presence-viseur" aria-hidden="true"></div>
+      <button type="button" class="presence-demarrer" id="presence-demarrer">Démarrer la caméra</button>
     </div>
-    <p class="aide" id="presence-camera-aide">Ouverture de la caméra… Autorisez l’accès si le téléphone le demande.</p>
+    <div class="presence-outils" id="presence-outils" hidden>
+      <button type="button" class="bouton bouton-secondaire" id="presence-torche">Lampe</button>
+      <button type="button" class="bouton bouton-secondaire" id="presence-camera-switch">Changer de caméra</button>
+      <button type="button" class="bouton bouton-secondaire" id="presence-stop">Arrêter</button>
+    </div>
+    <p class="aide" id="presence-camera-aide">Appuyez sur « Démarrer la caméra », autorisez l’accès, puis visez le QR.</p>
+
     <form id="presence-manuel-scan" class="filtres">
-      <input name="code" id="presence-code" placeholder="Ou collez le lien /id/… du badge" maxlength="400" autocomplete="off">
+      <input name="code" id="presence-code" placeholder="Coller le lien /id/… ou le jeton" maxlength="400" autocomplete="off">
       <button type="submit">Pointer</button>
     </form>
+    <form id="presence-matricule-scan" class="filtres">
+      <input name="matricule" id="presence-matricule" placeholder="Secours : matricule étudiant" maxlength="40" autocomplete="off">
+      <button type="submit">Pointer matricule</button>
+    </form>
+    <label class="presence-photo-btn bouton bouton-secondaire">
+      Photo du badge
+      <input type="file" id="presence-photo-input" accept="image/*" capture="environment" hidden>
+    </label>
     <p class="presence-file" id="presence-file" hidden></p>
   </div>
 
@@ -34,6 +50,8 @@
     </div>
   </div>
 
+  <pre class="presence-debug" id="presence-debug" hidden></pre>
+
   <p class="actions">
     <a class="bouton bouton-secondaire" href="/presences/rapports">Rapports</a>
     <a class="bouton bouton-secondaire" href="/securite">Contrôle des cartes</a>
@@ -42,6 +60,7 @@
     {% endif %}
   </p>
 </section>
+<script src="/static/qr-scanner.umd.min.js"></script>
 <script src="/static/jsqr.min.js?v=2"></script>
-<script src="/static/presence.js?v=8" defer></script>
+<script src="/static/presence.js?v=9" defer></script>
 {% endblock %}

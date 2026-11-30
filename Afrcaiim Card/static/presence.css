@@ -14,28 +14,63 @@
   border-radius: 14px;
   overflow: hidden;
   aspect-ratio: 3 / 4;
-  max-height: 70vh;
+  max-height: 72vh;
   margin-bottom: 0.8rem;
 }
 .presence-camera video {
   width: 100%;
   height: 100%;
-  /* contain : le cadre orange correspond à la zone décodée (pas de décalage cover) */
-  object-fit: contain;
+  object-fit: cover;
   display: block;
   background: #0c3d2e;
 }
 .presence-viseur {
   pointer-events: none;
   position: absolute;
-  inset: 18% 16%;
+  inset: 12% 10%;
   border: 2px solid rgba(254, 171, 0, 0.95);
   border-radius: 18px;
   box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.28);
 }
+.presence-demarrer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.85rem 1.25rem;
+  font-weight: 700;
+  background: #feab00;
+  color: #1d2b24;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+.presence-outils {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.55rem 0 0.75rem;
+}
+.presence-photo-btn {
+  display: inline-flex;
+  margin: 0.35rem 0 0.75rem;
+  cursor: pointer;
+}
+.presence-debug {
+  margin: 1rem 0;
+  padding: 0.75rem;
+  background: #102018;
+  color: #d7ffe8;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow: auto;
+  white-space: pre-wrap;
+  border-radius: 8px;
+}
 @media (min-width: 760px) {
   .presence-camera { aspect-ratio: 4 / 3; max-height: none; }
-  .presence-viseur { inset: 16% 22%; }
+  .presence-viseur { inset: 12% 15%; }
 }
 .presence-heures {
   display: grid;

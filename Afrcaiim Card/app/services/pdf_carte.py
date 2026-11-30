@@ -96,6 +96,11 @@ def url_qr(base: str, matricule: str, jeton: str) -> str:
     return f"{base.rstrip('/')}/id/{quote(str(jeton), safe='_-')}"
 
 
+def contenu_qr_badge(jeton: str) -> str:
+    """QR imprimé : jeton opaque seul (beaucoup moins dense qu'une URL longue)."""
+    return str(jeton or "").strip()
+
+
 def url_affichee(base: str, matricule: str) -> str:
     propre = base.replace("https://", "").replace("http://", "").rstrip("/")
     return f"{propre}/verif/{matricule}"
@@ -111,16 +116,19 @@ def _charge_qr(obj: dict, etu, jeton: str, edition: int, base: str) -> str:
     """Le contenu « securise » est le seul QR qui ne peut pas être recopié."""
     contenu = str((obj or {}).get("contenu") or "securise")
     if contenu == "securise":
+        # Jeton seul : scannable dans l'app ; l'ancien format URL reste accepté à la lecture.
+        return contenu_qr_badge(jeton) or url_qr(base, etu.matricule, jeton)
+    if contenu == "url":
         return url_qr(base, etu.matricule, jeton)
     texte = _valeur_champ(contenu, etu, edition, base, jeton).strip()
-    return texte or url_qr(base, etu.matricule, jeton)
+    return texte or contenu_qr_badge(jeton) or url_qr(base, etu.matricule, jeton)
 
 
 def image_qr(url: str, encre: str = "#111111", fond: str = "#FFFFFF") -> bytes:
     code = qrcode.QRCode(
-        error_correction=qrcode.constants.ERROR_CORRECT_H,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
         box_size=8,
-        border=2,
+        border=4,
     )
     code.add_data(url)
     code.make(fit=True)
@@ -132,7 +140,7 @@ def image_qr(url: str, encre: str = "#111111", fond: str = "#FFFFFF") -> bytes:
 
 def _dessiner_qr(c, url: str, x, y, largeur, hauteur, encre="#111111") -> None:
     """Modules vectoriels : le QR reste net à 300 dpi, sans pixel flou."""
-    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, border=2)
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
     code.add_data(url)
     code.make(fit=True)
     matrice = code.get_matrix()
@@ -431,7 +439,7 @@ def dessiner_verso(c, etu, jeton: str, edition: int, base: str, cfg: dict) -> No
     qx, qy, qs = mm(4.2), mm(22.6), mm(28)
     c.setFillColor(blanc)
     c.rect(qx, qy, qs, qs, fill=1, stroke=0)
-    c.drawImage(ImageReader(io.BytesIO(image_qr(url_qr(base, etu.matricule, jeton)))), qx, qy, qs, qs, mask="auto")
+    c.drawImage(ImageReader(io.BytesIO(image_qr(contenu_qr_badge(jeton) or url_qr(base, etu.matricule, jeton)))), qx, qy, qs, qs, mask="auto")
     c.setStrokeColor(or_couleur)
     c.setLineWidth(1.1)
     c.rect(qx - mm(0.7), qy - mm(0.7), qs + mm(1.4), qs + mm(1.4), fill=0, stroke=1)

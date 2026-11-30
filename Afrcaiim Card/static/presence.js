@@ -2,10 +2,16 @@
   const racine = document.getElementById("presence-app");
   if (!racine) return;
 
+  const PREFIX = (location.pathname.indexOf("/portail/cartes/") === 0 || location.pathname === "/portail/cartes")
+    ? "/portail/cartes"
+    : "";
   const csrf = racine.dataset.csrf || "";
   const geoloc = racine.dataset.geoloc === "1";
+  const debugMode = racine.dataset.debug === "1" || /[?&]debug=1(?:&|$)/.test(location.search);
   const codeEl = document.getElementById("presence-code");
   const formScan = document.getElementById("presence-manuel-scan");
+  const formMatricule = document.getElementById("presence-matricule-scan");
+  const photoInput = document.getElementById("presence-photo-input");
   const resultat = document.getElementById("presence-resultat");
   const etatEl = document.getElementById("presence-etat");
   const nomEl = document.getElementById("presence-nom");
@@ -14,14 +20,34 @@
   const fileEl = document.getElementById("presence-file");
   const video = document.getElementById("presence-video");
   const canvas = document.getElementById("presence-canvas");
+  const aide = document.getElementById("presence-camera-aide");
+  const btnStart = document.getElementById("presence-demarrer");
+  const outils = document.getElementById("presence-outils");
+  const btnTorche = document.getElementById("presence-torche");
+  const btnSwitch = document.getElementById("presence-camera-switch");
+  const btnStop = document.getElementById("presence-stop");
+  const debugEl = document.getElementById("presence-debug");
   const FILE = "africaiim-presences-offline";
   const APPAREIL = appareilId();
-  let dernierCode = "";
-  let dernierAt = 0;
+
+  let scanner = null;
+  let cameraFacing = "environment";
+  let torcheOn = false;
   let envoi = false;
+  let pauseJusqua = 0;
+  let dernierCode = "";
   let position = null;
-  let lectureActive = false;
-  let essaisSansCode = 0;
+  let frames = 0;
+  let framesAt = Date.now();
+  let fps = 0;
+  const debug = {
+    camera: "arrêtée",
+    resolution: "—",
+    fps: 0,
+    dernierDecode: "—",
+    derniereErreur: "—",
+    derniereApi: "—",
+  };
 
   function appareilId() {
     const cle = "africaiim-presence-device";
@@ -31,6 +57,27 @@
       localStorage.setItem(cle, valeur);
     }
     return valeur;
+  }
+
+  function logDebug() {
+    if (!debugMode || !debugEl) return;
+    debugEl.hidden = false;
+    debug.fps = fps;
+    debugEl.textContent = [
+      `caméra: ${debug.camera}`,
+      `résolution: ${debug.resolution}`,
+      `images/s: ${debug.fps}`,
+      `dernier décodage: ${debug.dernierDecode}`,
+      `dernière erreur décodage: ${debug.derniereErreur}`,
+      `dernière API: ${debug.derniereApi}`,
+      `préfixe: ${PREFIX || "(direct)"}`,
+      `QrScanner: ${typeof QrScanner !== "undefined" ? "oui" : "non"}`,
+      `jsQR: ${typeof jsQR === "function" ? "oui" : "non"}`,
+    ].join("\n");
+  }
+
+  function dire(msg) {
+    if (aide) aide.textContent = msg;
   }
 
   function lireFile() {
@@ -74,12 +121,13 @@
     if (data.programme) lignes.push(data.programme);
     if (data.niveau) lignes.push(`Niveau ${data.niveau}`);
     if (data.heure) lignes.push(data.heure);
-    metaEl.textContent = data.ok
-      ? lignes.join(" · ")
-      : (data.message || "Scan refusé");
+    if (!data.ok && data.message) lignes.length = 0;
+    metaEl.textContent = data.ok ? lignes.join(" · ") : (data.message || "Scan refusé");
     if (data.photo) {
       photoEl.hidden = false;
-      photoEl.src = data.photo;
+      photoEl.src = data.photo.startsWith("http") || data.photo.startsWith("/")
+        ? (data.photo.startsWith("/portail/") || data.photo.startsWith("http") ? data.photo : `${PREFIX}${data.photo}`)
+        : data.photo;
     } else {
       photoEl.hidden = true;
       photoEl.removeAttribute("src");
@@ -101,36 +149,48 @@
     });
   }
 
-  async function envoyer(code, horsLigne) {
+  async function envoyer(code, { matricule = false, raison = "" } = {}) {
     const ou = await coords();
-    const corps = {
-      csrf,
-      code,
-      type: "entree",
-      appareil: APPAREIL,
-      latitude: ou?.latitude,
-      longitude: ou?.longitude,
-    };
-    if (!navigator.onLine || horsLigne) {
+    const url = matricule
+      ? `${PREFIX}/presences/api/manuel`
+      : `${PREFIX}/presences/api/scan`;
+    const corps = matricule
+      ? { csrf, matricule: code, raison: raison || "Saisie manuelle scanner", type: "entree" }
+      : {
+        csrf,
+        code,
+        type: "entree",
+        appareil: APPAREIL,
+        latitude: ou?.latitude,
+        longitude: ou?.longitude,
+      };
+
+    if (!navigator.onLine) {
       const file = lireFile();
-      file.push({ ...corps, heure: new Date().toISOString() });
+      file.push({ ...corps, heure: new Date().toISOString(), _matricule: matricule });
       ecrireFile(file);
-      montrer({ ok: true, nom: "Scan enregistré hors ligne", message: "Il sera envoyé dès le retour du réseau.", heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) });
+      montrer({ ok: true, nom: "Scan enregistré hors ligne", heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) });
+      debug.derniereApi = "hors ligne → file locale";
+      logDebug();
       return;
     }
     try {
-      const reponse = await fetch("/presences/api/scan", {
+      const reponse = await fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "same-origin",
         body: JSON.stringify(corps),
       });
       const data = await reponse.json();
+      debug.derniereApi = `${reponse.status} ${JSON.stringify(data).slice(0, 220)}`;
+      logDebug();
       montrer(data);
-    } catch {
+    } catch (err) {
       const file = lireFile();
-      file.push({ ...corps, heure: new Date().toISOString() });
+      file.push({ ...corps, heure: new Date().toISOString(), _matricule: matricule });
       ecrireFile(file);
+      debug.derniereApi = `réseau KO: ${err?.message || err}`;
+      logDebug();
       montrer({ ok: true, nom: "Scan mis en file", message: "Réseau indisponible. Envoi plus tard." });
     }
   }
@@ -138,218 +198,359 @@
   async function synchroniser() {
     const file = lireFile();
     if (!file.length || !navigator.onLine) return;
+    const scans = file.filter((item) => !item._matricule);
     try {
-      const reponse = await fetch("/presences/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "same-origin",
-        body: JSON.stringify({ csrf, scans: file }),
-      });
-      if (!reponse.ok) return;
+      if (scans.length) {
+        await fetch(`${PREFIX}/presences/api/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify({ csrf, scans }),
+        });
+      }
+      for (const item of file.filter((x) => x._matricule)) {
+        await fetch(`${PREFIX}/presences/api/manuel`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          credentials: "same-origin",
+          body: JSON.stringify(item),
+        });
+      }
       ecrireFile([]);
     } catch { /* garde la file */ }
   }
-
-  formScan.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const code = codeEl.value.trim();
-    if (!code || envoi) return;
-    envoi = true;
-    await envoyer(code, false);
-    codeEl.value = "";
-    codeEl.focus();
-    envoi = false;
-  });
 
   async function traiterCode(code) {
     const propre = String(code || "").trim();
     if (!propre) return;
     const maintenant = Date.now();
-    if (propre === dernierCode && maintenant - dernierAt < 2500) return;
-    dernierCode = propre;
-    dernierAt = maintenant;
-    essaisSansCode = 0;
+    if (maintenant < pauseJusqua) return;
+    if (propre === dernierCode && maintenant < pauseJusqua + 500) return;
     if (envoi) return;
     envoi = true;
-    const aide = document.getElementById("presence-camera-aide");
-    if (aide) aide.textContent = "QR lu — enregistrement…";
-    await envoyer(propre, false);
+    dernierCode = propre;
+    pauseJusqua = maintenant + 2000;
+    debug.dernierDecode = propre.slice(0, 120);
+    logDebug();
+    dire("QR lu — enregistrement…");
+    await envoyer(propre, { matricule: false });
     envoi = false;
-    if (aide) aide.textContent = "Caméra prête : présentez le prochain badge.";
+    dire("Caméra prête : présentez le prochain badge.");
   }
 
-  async function ouvrirCamera() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("getUserMedia indisponible");
+  function compterFrame() {
+    frames += 1;
+    const now = Date.now();
+    if (now - framesAt >= 1000) {
+      fps = frames;
+      frames = 0;
+      framesAt = now;
+      if (video.videoWidth) debug.resolution = `${video.videoWidth}×${video.videoHeight}`;
+      logDebug();
     }
-    const essais = [
-      { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1920 }, height: { ideal: 1080 } } },
-      { audio: false, video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } } },
-      { audio: false, video: { facingMode: "environment" } },
-      { audio: false, video: true },
-    ];
-    let derniere = null;
-    for (const contraintes of essais) {
-      try {
-        return await navigator.mediaDevices.getUserMedia(contraintes);
-      } catch (err) {
-        derniere = err;
-      }
+  }
+
+  function messageErreurCamera(err) {
+    const nom = String(err?.name || "");
+    const msg = String(err?.message || err || "");
+    if (nom === "NotAllowedError" || /permission|denied|notallowed/i.test(msg)) {
+      return "Permission caméra refusée. Autorisez la caméra dans Réglages Safari, puis réessayez.";
     }
-    throw derniere || new Error("Caméra inaccessible");
-  }
-
-  function attendreVideo() {
-    if (video.videoWidth > 0 && video.readyState >= 2) return Promise.resolve();
-    return new Promise((resolve) => {
-      const ok = () => {
-        if (video.videoWidth > 0) {
-          video.removeEventListener("loadeddata", ok);
-          video.removeEventListener("playing", ok);
-          resolve();
-        }
-      };
-      video.addEventListener("loadeddata", ok);
-      video.addEventListener("playing", ok);
-      setTimeout(resolve, 2500);
-    });
-  }
-
-  function decoderRegion(ctx, sx, sy, sw, sh, dw, dh) {
-    if (typeof jsQR !== "function") return "";
-    canvas.width = dw;
-    canvas.height = dh;
-    ctx.drawImage(video, sx, sy, sw, sh, 0, 0, dw, dh);
-    const image = ctx.getImageData(0, 0, dw, dh);
-    // attemptBoth : badges imprimés / reflets / fond coloré
-    const code = jsQR(image.data, image.width, image.height, { inversionAttempts: "attemptBoth" });
-    return code?.data || "";
-  }
-
-  function lireAvecJsQR() {
-    if (!canvas || typeof jsQR !== "function" || video.readyState < 2) return "";
-    const largeur = video.videoWidth || 0;
-    const hauteur = video.videoHeight || 0;
-    if (largeur < 32 || hauteur < 32) return "";
-    const ctx = canvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return "";
-
-    // Image entière d'abord (plus fiable sur téléphone).
-    const essais = [
-      Math.min(1, 900 / Math.max(largeur, hauteur)),
-      Math.min(1, 640 / Math.max(largeur, hauteur)),
-      Math.min(1, 480 / Math.max(largeur, hauteur)),
-    ];
-    for (const ratio of essais) {
-      const fw = Math.max(48, Math.floor(largeur * ratio));
-      const fh = Math.max(48, Math.floor(hauteur * ratio));
-      const valeur = decoderRegion(ctx, 0, 0, largeur, hauteur, fw, fh);
-      if (valeur) return valeur;
+    if (nom === "NotFoundError" || /not found|no device/i.test(msg)) {
+      return "Aucune caméra détectée sur cet appareil.";
     }
+    if (nom === "NotReadableError" || /trackstart|in use|busy/i.test(msg)) {
+      return "Caméra utilisée par une autre application. Fermez-la puis réessayez.";
+    }
+    if (nom === "SecurityError" || /secure|https/i.test(msg)) {
+      return "La caméra exige une page HTTPS sécurisée.";
+    }
+    return `Caméra indisponible (${nom || "erreur"}). Réessayez ou utilisez la photo / le matricule.`;
+  }
 
-    // Zone centrale (viseur).
-    const cx = Math.floor(largeur * 0.1);
-    const cy = Math.floor(hauteur * 0.14);
-    const cw = Math.floor(largeur * 0.8);
-    const ch = Math.floor(hauteur * 0.72);
-    const ratioCentre = Math.min(1, 800 / Math.max(cw, ch));
-    return decoderRegion(
-      ctx, cx, cy, cw, ch,
-      Math.max(48, Math.floor(cw * ratioCentre)),
-      Math.max(48, Math.floor(ch * ratioCentre)),
+  async function demarrerQrScanner() {
+    if (typeof QrScanner === "undefined") {
+      throw new Error("Librairie QrScanner absente (fichier non chargé).");
+    }
+    QrScanner.WORKER_PATH = `${PREFIX}/static/qr-scanner-worker.min.js`;
+    if (scanner) {
+      try { await scanner.stop(); scanner.destroy(); } catch { /* ignore */ }
+      scanner = null;
+    }
+    scanner = new QrScanner(
+      video,
+      (result) => {
+        compterFrame();
+        const texte = typeof result === "string" ? result : (result?.data || "");
+        if (texte) traiterCode(texte);
+      },
+      {
+        returnDetailedScanResult: true,
+        preferredCamera: cameraFacing,
+        maxScansPerSecond: 12,
+        highlightScanRegion: false,
+        highlightCodeOutline: false,
+        calculateScanRegion: (v) => {
+          // ~75 % de la zone centrale
+          const w = v.videoWidth || 640;
+          const h = v.videoHeight || 480;
+          const side = Math.floor(Math.min(w, h) * 0.78);
+          return {
+            x: Math.floor((w - side) / 2),
+            y: Math.floor((h - side) / 2),
+            width: side,
+            height: side,
+            downScaledWidth: Math.min(800, side),
+            downScaledHeight: Math.min(800, side),
+          };
+        },
+      },
     );
+    await scanner.start();
+    debug.camera = `active (${cameraFacing})`;
+    debug.resolution = `${video.videoWidth || "?"}×${video.videoHeight || "?"}`;
+    logDebug();
   }
 
-  async function lireAvecBarcode(detecteur) {
-    if (!detecteur || video.readyState < 2) return "";
+  async function demarrerFallbackJsQR() {
+    if (typeof jsQR !== "function") throw new Error("jsQR indisponible");
+    const contraintes = {
+      audio: false,
+      video: {
+        facingMode: { ideal: cameraFacing },
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      },
+    };
+    let flux;
     try {
-      const codes = await detecteur.detect(video);
-      return codes[0]?.rawValue || "";
+      flux = await navigator.mediaDevices.getUserMedia(contraintes);
     } catch {
-      return "";
+      flux = await navigator.mediaDevices.getUserMedia({ audio: false, video: true });
     }
-  }
-
-  function attendreJsQR(timeoutMs) {
-    if (typeof jsQR === "function") return Promise.resolve(true);
-    const debut = Date.now();
-    return new Promise((resolve) => {
-      const tick = () => {
-        if (typeof jsQR === "function") return resolve(true);
-        if (Date.now() - debut > timeoutMs) return resolve(false);
-        setTimeout(tick, 40);
-      };
-      tick();
-    });
-  }
-
-  async function boucleLecture(detecteur) {
-    if (!lectureActive) return;
-    const aide = document.getElementById("presence-camera-aide");
-    if (!envoi) {
-      let valeur = "";
-      try {
-        valeur = lireAvecJsQR();
-        if (!valeur && detecteur) valeur = await lireAvecBarcode(detecteur);
-      } catch { /* frame ignorée */ }
-      if (valeur) {
-        await traiterCode(valeur);
-      } else {
-        essaisSansCode += 1;
-        if (aide && essaisSansCode === 40) {
-          aide.textContent = "Cadrez le QR dans le cadre orange, bien à plat, sans reflet.";
+    video.srcObject = flux;
+    video.setAttribute("playsinline", "true");
+    video.muted = true;
+    await video.play();
+    debug.camera = `jsQR (${cameraFacing})`;
+    logDebug();
+    const boucle = () => {
+      if (!video.srcObject) return;
+      compterFrame();
+      if (!envoi && Date.now() >= pauseJusqua && video.readyState >= 2 && canvas) {
+        try {
+          const w = video.videoWidth;
+          const h = video.videoHeight;
+          const side = Math.floor(Math.min(w, h) * 0.85);
+          const sx = Math.floor((w - side) / 2);
+          const sy = Math.floor((h - side) / 2);
+          const dim = Math.min(720, side);
+          canvas.width = dim;
+          canvas.height = dim;
+          const ctx = canvas.getContext("2d", { willReadFrequently: true });
+          ctx.drawImage(video, sx, sy, side, side, 0, 0, dim, dim);
+          const img = ctx.getImageData(0, 0, dim, dim);
+          const code = jsQR(img.data, dim, dim, { inversionAttempts: "attemptBoth" });
+          if (code?.data) traiterCode(code.data);
+        } catch (err) {
+          debug.derniereErreur = String(err?.message || err);
+          logDebug();
         }
       }
-    }
-    setTimeout(() => boucleLecture(detecteur), 90);
+      setTimeout(boucle, 80);
+    };
+    boucle();
   }
 
   async function demarrerCamera() {
-    const aide = document.getElementById("presence-camera-aide");
+    dire("Ouverture de la caméra…");
+    btnStart.hidden = true;
     try {
-      const flux = await ouvrirCamera();
-      video.setAttribute("playsinline", "true");
-      video.setAttribute("webkit-playsinline", "true");
-      video.muted = true;
-      video.playsInline = true;
-      video.srcObject = flux;
-      await video.play();
-      await attendreVideo();
-      lectureActive = true;
-
-      const jsOk = await attendreJsQR(3000);
-      let detecteur = null;
-      if ("BarcodeDetector" in window) {
-        try {
-          const formats = await BarcodeDetector.getSupportedFormats?.() || ["qr_code"];
-          if (formats.includes("qr_code")) {
-            detecteur = new BarcodeDetector({ formats: ["qr_code"] });
-          }
-        } catch { /* jsQR suffit */ }
+      if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
+        throw Object.assign(new Error("HTTPS requis"), { name: "SecurityError" });
       }
-
-      if (!jsOk && !detecteur) {
-        if (aide) aide.textContent = "Lecture QR indisponible : rechargez la page (videz le cache), ou collez le lien /id/…";
-        return;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        throw Object.assign(new Error("getUserMedia absent"), { name: "NotSupportedError" });
       }
-
-      if (aide) aide.textContent = "Caméra prête : placez le QR du badge dans le cadre orange.";
-      boucleLecture(detecteur);
-    } catch {
-      if (aide) {
-        aide.textContent = "Caméra refusée ou indisponible : autorisez la caméra, puis rechargez la page.";
+      try {
+        await demarrerQrScanner();
+      } catch (err) {
+        debug.derniereErreur = `QrScanner: ${err?.message || err}`;
+        logDebug();
+        await demarrerFallbackJsQR();
       }
+      outils.hidden = false;
+      dire("Caméra prête : placez le QR bien à plat dans le cadre orange (10–30 cm).");
+    } catch (err) {
+      btnStart.hidden = false;
+      outils.hidden = true;
+      debug.camera = "erreur";
+      debug.derniereErreur = String(err?.message || err);
+      logDebug();
+      dire(messageErreurCamera(err));
     }
   }
 
-  window.addEventListener("online", synchroniser);
-  window.addEventListener("pagehide", () => { lectureActive = false; });
-  document.addEventListener("visibilitychange", () => {
-    if (document.hidden) return;
-    if (video.srcObject && video.paused) video.play().catch(() => {});
+  async function arreterCamera() {
+    try {
+      if (scanner) {
+        await scanner.stop();
+        scanner.destroy();
+        scanner = null;
+      }
+    } catch { /* ignore */ }
+    const flux = video.srcObject;
+    if (flux && typeof flux.getTracks === "function") {
+      flux.getTracks().forEach((t) => t.stop());
+    }
+    video.srcObject = null;
+    torcheOn = false;
+    outils.hidden = true;
+    btnStart.hidden = false;
+    debug.camera = "arrêtée";
+    logDebug();
+    dire("Caméra arrêtée. Appuyez sur « Démarrer la caméra » pour reprendre.");
+  }
+
+  async function basculerTorche() {
+    try {
+      if (scanner?.hasFlash?.()) {
+        torcheOn = !torcheOn;
+        await scanner.toggleFlash();
+        btnTorche.textContent = torcheOn ? "Lampe off" : "Lampe";
+        return;
+      }
+      const piste = video.srcObject?.getVideoTracks?.()[0];
+      const caps = piste?.getCapabilities?.() || {};
+      if (!caps.torch) {
+        dire("Lampe torche non supportée sur cet appareil.");
+        return;
+      }
+      torcheOn = !torcheOn;
+      await piste.applyConstraints({ advanced: [{ torch: torcheOn }] });
+      btnTorche.textContent = torcheOn ? "Lampe off" : "Lampe";
+    } catch (err) {
+      debug.derniereErreur = `torche: ${err?.message || err}`;
+      logDebug();
+      dire("Impossible d’activer la lampe torche.");
+    }
+  }
+
+  async function changerCamera() {
+    cameraFacing = cameraFacing === "environment" ? "user" : "environment";
+    await arreterCamera();
+    await demarrerCamera();
+  }
+
+  async function focuser(ev) {
+    try {
+      const piste = video.srcObject?.getVideoTracks?.()[0] || scanner?._stream?.getVideoTracks?.()?.[0];
+      const caps = piste?.getCapabilities?.() || {};
+      if (!caps.focusMode || !caps.focusMode.includes("continuous")) return;
+      await piste.applyConstraints({ advanced: [{ focusMode: "continuous" }] });
+      if (caps.focusDistance) {
+        // tap-to-focus approximation
+        await piste.applyConstraints({ advanced: [{ focusMode: "manual", focusDistance: caps.focusDistance.max || 0 }] });
+        setTimeout(() => {
+          piste.applyConstraints({ advanced: [{ focusMode: "continuous" }] }).catch(() => {});
+        }, 400);
+      }
+      dire("Mise au point…");
+    } catch { /* ignore */ }
+  }
+
+  async function decoderPhoto(fichier) {
+    if (!fichier) return;
+    dire("Analyse de la photo…");
+    try {
+      const bitmap = await createImageBitmap(fichier);
+      const max = 1200;
+      const ratio = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
+      const w = Math.max(32, Math.floor(bitmap.width * ratio));
+      const h = Math.max(32, Math.floor(bitmap.height * ratio));
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bitmap, 0, 0, w, h);
+      let texte = "";
+      if (typeof jsQR === "function") {
+        const img = ctx.getImageData(0, 0, w, h);
+        texte = jsQR(img.data, w, h, { inversionAttempts: "attemptBoth" })?.data || "";
+      }
+      if (!texte && typeof QrScanner !== "undefined" && QrScanner.scanImage) {
+        texte = await QrScanner.scanImage(fichier, { returnDetailedScanResult: true }).then((r) => r?.data || r || "").catch(() => "");
+      }
+      if (!texte) {
+        dire("Aucun QR lisible sur cette photo. Recadrez plus près, sans reflet.");
+        debug.derniereErreur = "photo: aucun QR";
+        logDebug();
+        return;
+      }
+      await traiterCode(texte);
+    } catch (err) {
+      debug.derniereErreur = `photo: ${err?.message || err}`;
+      logDebug();
+      dire("Impossible d’analyser la photo.");
+    }
+  }
+
+  btnStart?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    demarrerCamera();
   });
+  btnStop?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    arreterCamera();
+  });
+  btnTorche?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    basculerTorche();
+  });
+  btnSwitch?.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    changerCamera();
+  });
+  video.addEventListener("click", focuser);
+
+  formScan?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const code = codeEl.value.trim();
+    if (!code || envoi) return;
+    envoi = true;
+    await envoyer(code);
+    codeEl.value = "";
+    envoi = false;
+  });
+
+  formMatricule?.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const mat = document.getElementById("presence-matricule")?.value.trim();
+    if (!mat || envoi) return;
+    envoi = true;
+    await envoyer(mat, { matricule: true, raison: "Saisie manuelle scanner" });
+    document.getElementById("presence-matricule").value = "";
+    envoi = false;
+  });
+
+  photoInput?.addEventListener("change", async () => {
+    const fichier = photoInput.files?.[0];
+    photoInput.value = "";
+    await decoderPhoto(fichier);
+  });
+
+  document.addEventListener("visibilitychange", async () => {
+    if (document.hidden) {
+      if (scanner || video.srcObject) await arreterCamera();
+    }
+  });
+  window.addEventListener("pagehide", () => { arreterCamera(); });
+  window.addEventListener("online", synchroniser);
+
+  if (debugMode) {
+    debugEl.hidden = false;
+    logDebug();
+  }
   afficherFile();
   synchroniser();
-  demarrerCamera();
-  if (geoloc) coords();
+  dire("Appuyez sur « Démarrer la caméra » (obligatoire sur iPhone), puis visez le QR.");
 })();
