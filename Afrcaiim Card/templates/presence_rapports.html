@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Rapports de présence{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=10">
+<link rel="stylesheet" href="/static/presence.css?v=11">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence presence-rapport">
@@ -15,8 +15,9 @@
     </div>
   </header>
 
-  <form method="get" class="panneau rapport-filtres rapport-filtres-etendu" autocomplete="off">
-    <label>École
+  <form method="get" class="rapport-barre" autocomplete="off">
+    <label class="rapport-champ">
+      <span>École</span>
       <select name="ecole">
         <option value="">Toutes</option>
         {% for nom in ecoles %}
@@ -24,7 +25,8 @@
         {% endfor %}
       </select>
     </label>
-    <label>Niveau
+    <label class="rapport-champ">
+      <span>Niveau</span>
       <select name="niveau">
         <option value="">Tous</option>
         {% for nom in donnees.niveaux %}
@@ -32,26 +34,30 @@
         {% endfor %}
       </select>
     </label>
-    <label>Trier par
+    <label class="rapport-champ">
+      <span>Trier</span>
       <select name="tri">
         <option value="quand" {% if filtres.tri == 'quand' %}selected{% endif %}>Date / heure</option>
         <option value="ecole" {% if filtres.tri == 'ecole' %}selected{% endif %}>École</option>
         <option value="niveau" {% if filtres.tri == 'niveau' %}selected{% endif %}>Niveau</option>
       </select>
     </label>
-    <label>Ordre
+    <label class="rapport-champ rapport-champ-etroit">
+      <span>Ordre</span>
       <select name="ordre">
         <option value="desc" {% if filtres.ordre == 'desc' %}selected{% endif %}>Décroissant</option>
         <option value="asc" {% if filtres.ordre == 'asc' %}selected{% endif %}>Croissant</option>
       </select>
     </label>
-    <label>Du
+    <label class="rapport-champ rapport-champ-date">
+      <span>Du</span>
       <input type="date" name="du" value="{{ filtres.du }}">
     </label>
-    <label>Au
+    <label class="rapport-champ rapport-champ-date">
+      <span>Au</span>
       <input type="date" name="au" value="{{ filtres.au }}">
     </label>
-    <button type="submit">Appliquer</button>
+    <button type="submit" class="rapport-appliquer">Appliquer</button>
   </form>
 
   <p class="actions rapport-actions">

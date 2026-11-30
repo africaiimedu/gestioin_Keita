@@ -309,64 +309,130 @@
   line-height: 1.3;
 }
 
-/* Filtres : grille dense, dates jamais géantes */
-.presence .rapport-filtres.panneau,
-.rapport-filtres.panneau {
-  display: grid !important;
-  grid-template-columns: 1fr 1fr;
-  gap: 0.5rem 0.55rem;
-  align-items: end;
-  padding: 0.7rem 0.75rem !important;
+/* Barre de filtres compacte (plus de grands cadres vides) */
+.rapport-barre {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.45rem 0.55rem;
   margin: 0 0 0.65rem;
-  border-radius: 12px;
+  padding: 0.55rem 0.65rem;
+  background: #fff;
+  border: 1px solid var(--p-bordure);
+  border-radius: 10px;
+  box-sizing: border-box;
 }
-.rapport-filtres-etendu {
-  grid-template-columns: 1fr 1fr;
-}
-.rapport-filtres > label {
+.rapport-champ {
   display: flex;
   flex-direction: column;
-  gap: 0.2rem;
+  justify-content: flex-end;
+  gap: 0.15rem;
   margin: 0;
-  font-size: 0.75rem;
-  font-weight: 650;
+  flex: 1 1 7.5rem;
+  min-width: 6.5rem;
+  max-width: 12rem;
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
   color: var(--p-mute);
-  min-width: 0;
 }
-.rapport-filtres select,
-.rapport-filtres input[type="date"],
-.rapport-filtres input {
+.rapport-champ > span {
+  line-height: 1.1;
+}
+.rapport-champ-etroit {
+  flex: 0 1 8rem;
+  max-width: 9.5rem;
+}
+.rapport-champ-date {
+  flex: 0 1 9.5rem;
+  max-width: 10.5rem;
+}
+.rapport-champ select,
+.rapport-champ input[type="date"],
+.rapport-champ input {
+  display: block;
   width: 100%;
   max-width: 100%;
   min-width: 0;
   box-sizing: border-box;
-  height: 2.55rem;
-  min-height: 2.55rem;
-  max-height: 2.55rem;
-  padding: 0.35rem 0.5rem;
-  font-size: 0.88rem;
-  line-height: 1.2;
-  border: 1px solid var(--p-bordure);
-  border-radius: 8px;
-  background: #fff;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  margin: 0;
+  padding: 0 0.55rem !important;
+  font: inherit;
+  font-size: 0.82rem !important;
+  font-weight: 500;
+  line-height: 34px !important;
   color: var(--p-texte);
+  background: #fff !important;
+  border: 1px solid #c5d4cb !important;
+  border-radius: 6px !important;
+  box-shadow: none !important;
   -webkit-appearance: none;
   appearance: none;
 }
-.rapport-filtres input[type="date"]::-webkit-calendar-picker-indicator {
-  opacity: 0.65;
+.rapport-champ select {
+  padding-right: 1.6rem !important;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23004C22' d='M1 1l5 5 5-5'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.55rem center;
+  background-size: 10px 7px;
+  cursor: pointer;
+}
+.rapport-champ input[type="date"] {
+  -webkit-appearance: none;
+  appearance: none;
+}
+.rapport-champ input[type="date"]::-webkit-datetime-edit,
+.rapport-champ input[type="date"]::-webkit-datetime-edit-fields-wrapper,
+.rapport-champ input[type="date"]::-webkit-datetime-edit-text,
+.rapport-champ input[type="date"]::-webkit-datetime-edit-year-field,
+.rapport-champ input[type="date"]::-webkit-datetime-edit-month-field,
+.rapport-champ input[type="date"]::-webkit-datetime-edit-day-field {
+  display: inline;
   padding: 0;
   margin: 0;
+  line-height: 32px;
 }
-.rapport-filtres > button[type="submit"] {
-  grid-column: 1 / -1;
-  justify-self: stretch;
-  height: 2.55rem;
-  min-height: 2.55rem;
-  padding: 0 0.9rem;
-  font-size: 0.9rem;
+.rapport-champ input[type="date"]::-webkit-calendar-picker-indicator {
+  opacity: 0.7;
+  padding: 0;
+  margin: 0 0 0 0.15rem;
+  width: 14px;
+  height: 14px;
+  cursor: pointer;
+}
+.rapport-appliquer {
+  flex: 0 0 auto;
+  align-self: flex-end;
+  height: 34px !important;
+  min-height: 34px !important;
+  max-height: 34px !important;
+  margin: 0;
+  padding: 0 0.95rem !important;
+  border: 0 !important;
+  border-radius: 6px !important;
+  background: var(--p-vert) !important;
+  color: #fff !important;
+  font-size: 0.82rem !important;
   font-weight: 700;
-  border-radius: 8px;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: none !important;
+}
+.rapport-appliquer:hover {
+  filter: brightness(1.06);
+}
+
+/* Anciennes classes filtres (pages liées) */
+.rapport-filtres.panneau {
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  align-items: flex-end;
+  padding: 0.55rem !important;
 }
 .rapport-actions {
   margin: 0 0 0.65rem !important;
@@ -591,14 +657,9 @@
   }
   .presence-viseur { inset: 12% 18%; }
   .presence-scan-seul { max-width: 640px; }
-  .rapport-filtres.panneau,
-  .rapport-filtres-etendu {
-    grid-template-columns: repeat(3, minmax(0, 1fr)) auto;
-  }
-  .rapport-filtres > button[type="submit"] {
-    grid-column: auto;
-    justify-self: start;
-    align-self: end;
+  .rapport-champ {
+    flex: 1 1 8.5rem;
+    max-width: 13rem;
   }
 }
 @media (max-width: 900px) {
@@ -609,6 +670,16 @@
   .rapport-entete {
     flex-direction: row;
     align-items: center;
+  }
+  .rapport-champ,
+  .rapport-champ-etroit,
+  .rapport-champ-date {
+    flex: 1 1 calc(50% - 0.35rem);
+    max-width: none;
+    min-width: 0;
+  }
+  .rapport-appliquer {
+    width: 100%;
   }
   .rapport-kpi { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .scan-jour-count { margin-left: 0; }
