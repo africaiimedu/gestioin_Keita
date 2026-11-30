@@ -48,20 +48,6 @@
           <dd>{{ annee }}</dd>
         </div>
       {% endif %}
-      {% if not personnel %}
-        <div>
-          <dt>Cantine</dt>
-          <dd>
-            {% if abonnement and abonnement_fin %}
-              Abonné jusqu'au {{ abonnement_fin|datefr }}
-            {% elif abonnement %}
-              Abonné
-            {% else %}
-              Non abonné
-            {% endif %}
-          </dd>
-        </div>
-      {% endif %}
       {% if validite %}
         <div>
           <dt>Validité de la carte</dt>
@@ -82,26 +68,6 @@
       <p class="resultat resultat-mauvais">Cette carte a été déclarée perdue. L'accès n'est pas validé.</p>
     {% elif statut == "remplacee" %}
       <p class="resultat resultat-mauvais">Cette carte a été remplacée. L'ancienne n'est plus valable.</p>
-    {% endif %}
-    {% if statut == "active" and role in ["cuisiniere", "admin"] %}
-      <div class="cantine">
-        <h2>Cantine</h2>
-        <p>Compte de {{ nom }}</p>
-        <p class="solde">{{ solde }}</p>
-        <p>Prix du repas : {{ prix }}</p>
-        {% if email %}<p>E-mail étudiant : {{ email }}</p>{% endif %}
-        {% if autorise and peut %}
-          <form method="post" action="/verif/{{ matricule }}/repas">
-            <input type="hidden" name="csrf" value="{{ csrf }}">
-            <input type="hidden" name="t" value="{{ jeton }}">
-            <button type="submit">Valider le repas et débiter</button>
-          </form>
-        {% elif autorise %}
-          <p class="resultat resultat-mauvais">{{ raison }}</p>
-        {% elif not autorise %}
-          <p class="resultat resultat-mauvais">Ce compte n'est pas autorisé à débiter un repas.</p>
-        {% endif %}
-      </div>
     {% endif %}
   {% endif %}
 </section>

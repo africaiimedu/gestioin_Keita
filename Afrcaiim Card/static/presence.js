@@ -234,23 +234,30 @@
     const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return "";
 
-    // 1) Zone centrale (viseur) — plus nette pour un badge tenu devant.
-    const cx = Math.floor(largeur * 0.12);
-    const cy = Math.floor(hauteur * 0.16);
-    const cw = Math.floor(largeur * 0.76);
-    const ch = Math.floor(hauteur * 0.68);
-    const maxCote = 720;
-    const ratioCentre = Math.min(1, maxCote / Math.max(cw, ch));
-    const dw = Math.max(48, Math.floor(cw * ratioCentre));
-    const dh = Math.max(48, Math.floor(ch * ratioCentre));
-    let valeur = decoderRegion(ctx, cx, cy, cw, ch, dw, dh);
-    if (valeur) return valeur;
+    // Image entière d'abord (plus fiable sur téléphone).
+    const essais = [
+      Math.min(1, 900 / Math.max(largeur, hauteur)),
+      Math.min(1, 640 / Math.max(largeur, hauteur)),
+      Math.min(1, 480 / Math.max(largeur, hauteur)),
+    ];
+    for (const ratio of essais) {
+      const fw = Math.max(48, Math.floor(largeur * ratio));
+      const fh = Math.max(48, Math.floor(hauteur * ratio));
+      const valeur = decoderRegion(ctx, 0, 0, largeur, hauteur, fw, fh);
+      if (valeur) return valeur;
+    }
 
-    // 2) Image entière réduite.
-    const ratioFull = Math.min(1, 640 / Math.max(largeur, hauteur));
-    const fw = Math.max(48, Math.floor(largeur * ratioFull));
-    const fh = Math.max(48, Math.floor(hauteur * ratioFull));
-    return decoderRegion(ctx, 0, 0, largeur, hauteur, fw, fh);
+    // Zone centrale (viseur).
+    const cx = Math.floor(largeur * 0.1);
+    const cy = Math.floor(hauteur * 0.14);
+    const cw = Math.floor(largeur * 0.8);
+    const ch = Math.floor(hauteur * 0.72);
+    const ratioCentre = Math.min(1, 800 / Math.max(cw, ch));
+    return decoderRegion(
+      ctx, cx, cy, cw, ch,
+      Math.max(48, Math.floor(cw * ratioCentre)),
+      Math.max(48, Math.floor(ch * ratioCentre)),
+    );
   }
 
   async function lireAvecBarcode(detecteur) {

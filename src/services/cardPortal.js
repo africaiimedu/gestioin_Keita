@@ -132,7 +132,10 @@ async function forward(req, res, targetPath, rewrite, body = null) {
     headers,
   }, (upstream) => {
     const type = String(upstream.headers["content-type"] || "");
-    const textual = rewrite && (/text\/html|javascript|ecmascript/.test(type) || targetPath.split("?")[0].endsWith(".js"));
+    const cheminJs = targetPath.split("?")[0];
+    // Ne pas réécrire les libs minifiées (ex. jsQR) : le rewrite casse le code et le scan QR mobile échoue.
+    const libVendue = /\.min\.js$/i.test(cheminJs) || /\/jsqr(\.min)?\.js$/i.test(cheminJs);
+    const textual = rewrite && !libVendue && (/text\/html|javascript|ecmascript/.test(type) || cheminJs.endsWith(".js"));
     const headersOut = { ...upstream.headers };
     delete headersOut["x-frame-options"];
     delete headersOut["content-security-policy"];

@@ -20,7 +20,8 @@
 .presence-camera video {
   width: 100%;
   height: 100%;
-  object-fit: cover;
+  /* contain : le cadre orange correspond à la zone décodée (pas de décalage cover) */
+  object-fit: contain;
   display: block;
   background: #0c3d2e;
 }
