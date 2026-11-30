@@ -1524,7 +1524,7 @@ def _texte_pvc(dessin, image, obj, etu, jeton, edition, base, boite) -> None:
 def _qr_pvc(largeur: int, hauteur: int, url: str, encre="#000000", fond="#FFFFFF"):
     from PIL import Image, ImageDraw
 
-    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_H, border=2)
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
     code.add_data(url)
     code.make(fit=True)
     matrice = code.get_matrix()
