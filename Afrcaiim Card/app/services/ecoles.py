@@ -16,6 +16,24 @@ ECOLES = (
     "AFRICAIIM Carrières Bancaires",
 )
 
+# Variantes courantes → nom officiel (motifs les plus longs d'abord).
+_ALIAS_ECOLES = (
+    ("ecole de droit et sciences politiques", "AFRICAIIM École de Droit et Sciences Politiques"),
+    ("droit et sciences politiques", "AFRICAIIM École de Droit et Sciences Politiques"),
+    ("sciences politiques", "AFRICAIIM École de Droit et Sciences Politiques"),
+    ("carrieres bancaires", "AFRICAIIM Carrières Bancaires"),
+    ("carriere bancaire", "AFRICAIIM Carrières Bancaires"),
+    ("expertise comptable", "AFRICAIIM Expertise Comptable"),
+    ("business school", "AFRICAIIM Business School"),
+    ("sup de com", "AFRICAIIM Sup de Com"),
+    ("supdecom", "AFRICAIIM Sup de Com"),
+    ("bancaire", "AFRICAIIM Carrières Bancaires"),
+    ("expertise", "AFRICAIIM Expertise Comptable"),
+    ("business", "AFRICAIIM Business School"),
+    ("droit", "AFRICAIIM École de Droit et Sciences Politiques"),
+    ("tech", "AFRICAIIM Tech"),
+)
+
 
 def annee_academique_courante(jour: date | None = None) -> str:
     """L'année commence en septembre : le 29/09/2026 donne 2026-2027."""
@@ -206,9 +224,34 @@ def niveau_sur_carte(etu: Any, jour: date | None = None) -> str:
     return libelle or annee
 
 
-def ecole_officielle(texte: str) -> str:
+def ecole_connue(texte: str) -> str:
+    """Nom officiel si le texte désigne une des 6 écoles AFRICAIIM, sinon ''."""
     clef = _clef(texte or "")
+    if not clef:
+        return ""
     for nom in ECOLES:
         if _clef(nom) == clef:
             return nom
+    for nom in ECOLES:
+        official = _clef(nom)
+        if official in clef or (len(clef) >= 8 and clef in official):
+            return nom
+    for motif, nom in _ALIAS_ECOLES:
+        if motif in clef:
+            return nom
+    return ""
+
+
+def est_nom_ecole(texte: str) -> bool:
+    """Vrai seulement si le texte est exactement le nom d'une école (pas un programme)."""
+    clef = _clef(texte or "")
+    if not clef:
+        return False
+    return any(_clef(nom) == clef for nom in ECOLES)
+
+
+def ecole_officielle(texte: str) -> str:
+    trouve = ecole_connue(texte)
+    if trouve:
+        return trouve
     raise ValueError("Cette école n'est pas dans la liste AFRICAIIM.")

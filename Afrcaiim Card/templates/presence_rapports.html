@@ -1,95 +1,213 @@
 {% extends "base.html" %}
 {% block titre %}Rapports de présence{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=1">
+<link rel="stylesheet" href="/static/presence.css?v=6">
 {% endblock %}
 {% block contenu %}
-<section class="bloc presence">
-  <h1>Rapports de présence</h1>
-  <p class="intro">Présents, absents, retards, tentatives refusées et taux par étudiant. L'heure affichée est celle du serveur (Guinée).</p>
+<section class="bloc presence presence-rapport">
+  <header class="rapport-entete">
+    <img class="rapport-logo" src="/static/marque-identite.png" alt="Université AFRICAIIM" width="72" height="72">
+    <div class="rapport-entete-texte">
+      <p class="rapport-marque">Université AFRICAIIM</p>
+      <h1>Rapport de présences</h1>
+      <p class="rapport-meta">{{ donnees.resume.ecole }} · {{ donnees.resume.niveau }} · {{ donnees.resume.periode }} · Édité le {{ donnees.resume.edite_le }}</p>
+      <p class="rapport-meta">Seuil d’alerte : présence &lt; {{ donnees.seuil }} % (absence &gt; {{ 100 - donnees.seuil }} %)</p>
+    </div>
+  </header>
 
-  <form method="get" class="filtres panneau">
-    <label>Cours
-      <select name="cours_id">
-        <option value="">Tous</option>
-        {% for c in cours %}
-          <option value="{{ c.id }}" {% if filtres.cours_id|string == c.id|string %}selected{% endif %}>{{ c.nom }}{% if c.classe %} · {{ c.classe }}{% endif %}</option>
+  <form method="get" class="filtres panneau rapport-filtres rapport-filtres-etendu">
+    <label>École
+      <select name="ecole">
+        <option value="">Toutes</option>
+        {% for nom in ecoles %}
+          <option value="{{ nom }}" {% if filtres.ecole == nom %}selected{% endif %}>{{ nom }}</option>
         {% endfor %}
       </select>
     </label>
-    <label>Classe <input name="classe" value="{{ filtres.classe }}" placeholder="École ou classe"></label>
+    <label>Niveau
+      <select name="niveau">
+        <option value="">Tous</option>
+        {% for nom in donnees.niveaux %}
+          <option value="{{ nom }}" {% if filtres.niveau == nom %}selected{% endif %}>{{ nom }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Trier par
+      <select name="tri">
+        <option value="quand" {% if filtres.tri == 'quand' %}selected{% endif %}>Date / heure</option>
+        <option value="ecole" {% if filtres.tri == 'ecole' %}selected{% endif %}>École</option>
+        <option value="niveau" {% if filtres.tri == 'niveau' %}selected{% endif %}>Niveau</option>
+      </select>
+    </label>
+    <label>Ordre
+      <select name="ordre">
+        <option value="desc" {% if filtres.ordre == 'desc' %}selected{% endif %}>Décroissant</option>
+        <option value="asc" {% if filtres.ordre == 'asc' %}selected{% endif %}>Croissant</option>
+      </select>
+    </label>
     <label>Du <input type="date" name="du" value="{{ filtres.du }}"></label>
     <label>Au <input type="date" name="au" value="{{ filtres.au }}"></label>
-    <button type="submit">Filtrer</button>
+    <button type="submit">Appliquer</button>
   </form>
 
-  <p class="actions">
+  <p class="actions rapport-actions">
     <a class="bouton" href="/presences/scanner">Scanner</a>
-    <a class="bouton" href="/presences/rapports.pdf?cours_id={{ filtres.cours_id }}&classe={{ filtres.classe }}&du={{ filtres.du }}&au={{ filtres.au }}">PDF</a>
-    <a class="bouton" href="/presences/rapports.xlsx?cours_id={{ filtres.cours_id }}&classe={{ filtres.classe }}&du={{ filtres.du }}&au={{ filtres.au }}">Excel</a>
+    <a class="bouton" href="/presences/rapports.pdf?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}">Exporter PDF</a>
+    <a class="bouton" href="/presences/rapports.xlsx?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}">Exporter Excel</a>
     {% if peut_regler %}<a class="bouton bouton-secondaire" href="/presences/reglages">Réglages</a>{% endif %}
   </p>
 
+  <div class="rapport-kpi">
+    <div class="rapport-kpi-carte">
+      <strong>{{ donnees.resume.passages }}</strong>
+      <span>Passages</span>
+    </div>
+    <div class="rapport-kpi-carte">
+      <strong>{{ donnees.resume.etudiants }}</strong>
+      <span>Étudiants</span>
+    </div>
+    <div class="rapport-kpi-carte">
+      <strong>{{ donnees.resume.jours }}</strong>
+      <span>Jours contrôlés</span>
+    </div>
+    <div class="rapport-kpi-carte">
+      <strong>{{ donnees.resume.taux_absence_moyen }} %</strong>
+      <span>Absence moyenne</span>
+    </div>
+    <div class="rapport-kpi-carte {% if donnees.resume.alertes %}rapport-kpi-alerte{% endif %}">
+      <strong>{{ donnees.resume.alertes }}</strong>
+      <span>Alertes</span>
+    </div>
+  </div>
+
+  <article class="panneau rapport-section">
+    <h2>Passages scannés</h2>
+    <p class="aide">
+      {{ donnees.pagination.de }}–{{ donnees.pagination.a }} sur {{ donnees.pagination.total }} passage{% if donnees.pagination.total > 1 %}s{% endif %}
+      · {{ donnees.pagination.par_page }} par page
+    </p>
+
+    {% if donnees.passages_par_jour %}
+      {% for groupe in donnees.passages_par_jour %}
+        <div class="scan-jour">
+          <div class="scan-jour-entete">
+            {% if groupe.jour %}
+              <span class="scan-jour-nom">{{ groupe.jour_nom|capitalize }}</span>
+              <span class="scan-jour-date">{{ groupe.jour }}</span>
+            {% else %}
+              <span class="scan-jour-nom">{{ groupe.jour_nom }}</span>
+            {% endif %}
+            <span class="scan-jour-count">{{ groupe.passages|length }} sur cette page</span>
+          </div>
+          <ul class="scan-liste">
+            {% for p in groupe.passages %}
+              <li class="scan-ligne">
+                <div class="scan-horaire" title="Date et heure du scan">
+                  <span class="scan-heure">{{ p.heure }}</span>
+                  <span class="scan-date">{{ p.jour }}</span>
+                </div>
+                <div class="scan-corps">
+                  <p class="scan-nom">{{ p.nom }}</p>
+                  <p class="scan-details">
+                    <span>{{ p.matricule }}</span>
+                    <span>{{ p.ecole }}</span>
+                    {% if p.programme %}<span>{{ p.programme }}</span>{% endif %}
+                    {% if p.niveau %}<span>{{ p.niveau }}</span>{% endif %}
+                    {% if p.hors_ligne %}<span class="scan-horsligne">Hors ligne</span>{% endif %}
+                  </p>
+                </div>
+              </li>
+            {% endfor %}
+          </ul>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="aide">Aucun passage pour ces filtres.</p>
+    {% endif %}
+
+    {% if donnees.pagination.pages > 1 %}
+    <nav class="rapport-pagination" aria-label="Pagination des passages">
+      {% if donnees.pagination.page > 1 %}
+        <a class="bouton bouton-secondaire" href="?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}&page={{ donnees.pagination.page - 1 }}&page_taux={{ filtres.page_taux }}">← Précédent</a>
+      {% endif %}
+      <span class="rapport-page-info">Page {{ donnees.pagination.page }} / {{ donnees.pagination.pages }}</span>
+      {% if donnees.pagination.page < donnees.pagination.pages %}
+        <a class="bouton bouton-secondaire" href="?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}&page={{ donnees.pagination.page + 1 }}&page_taux={{ filtres.page_taux }}">Suivant →</a>
+      {% endif %}
+    </nav>
+    {% endif %}
+  </article>
+
   {% if donnees.graphique %}
-  <div class="panneau">
-    <h2>Présences acceptées par jour</h2>
+  <article class="panneau rapport-section">
+    <h2>Activité des passages</h2>
     <div class="presence-bars">
       {% for barre in donnees.graphique %}
         <div class="presence-bar"><span style="height:{{ barre.largeur }}%"></span><small>{{ barre.jour }}<br>{{ barre.nombre }}</small></div>
       {% endfor %}
     </div>
-  </div>
+  </article>
   {% endif %}
 
-  {% for seance in donnees.seances %}
-  <article class="panneau">
-    <h2>{{ seance.cours }} · {{ seance.jour }} {{ seance.debut }}–{{ seance.fin }}{% if seance.salle %} · {{ seance.salle }}{% endif %}</h2>
-    <p class="aide">Présents {{ seance.presents|length }} · Retards {{ seance.retards|length }} · Absents {{ seance.absents|length }}</p>
+  <article class="panneau rapport-section">
+    <h2>Taux d’absence et alertes</h2>
+    <p class="aide">
+      {{ donnees.pagination_taux.de }}–{{ donnees.pagination_taux.a }} sur {{ donnees.pagination_taux.total }} étudiant{% if donnees.pagination_taux.total > 1 %}s{% endif %}
+      · alerte si présence &lt; {{ donnees.seuil }} %
+    </p>
     <div class="table-scroll">
-      <table>
-        <thead><tr><th>Heure</th><th>Étudiant</th><th>Matricule</th><th>Statut</th></tr></thead>
-        <tbody>
-          {% for p in seance.presents %}
-            <tr><td>{{ p.heure }}{% if p.hors_ligne %} · hors ligne{% endif %}</td><td>{{ p.nom }}</td><td>{{ p.matricule }}</td><td>{% if p.retard %}Retard{% else %}Présent{% endif %}</td></tr>
-          {% endfor %}
-          {% for a in seance.absents %}
-            <tr><td>—</td><td>{{ a.nom }}</td><td>{{ a.matricule }}</td><td>Absent</td></tr>
-          {% endfor %}
-          {% if not seance.presents and not seance.absents %}
-            <tr><td colspan="4">Aucun pointage pour cette séance.</td></tr>
-          {% endif %}
-        </tbody>
-      </table>
-    </div>
-  </article>
-  {% else %}
-  <p class="aide">Aucune séance pour ces filtres.</p>
-  {% endfor %}
-
-  <article class="panneau">
-    <h2>Taux de présence{% if donnees.seuil %} · seuil {{ donnees.seuil }} %{% endif %}</h2>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>Étudiant</th><th>Matricule</th><th>Classe</th><th>Présences</th><th>Séances</th><th>Taux</th></tr></thead>
+      <table class="rapport-table">
+        <thead>
+          <tr>
+            <th>Étudiant</th><th>Matricule</th><th>École</th><th>Programme</th><th>Niveau</th>
+            <th>Dernier scan</th><th>Présents</th><th>Absence</th><th>Alerte</th>
+          </tr>
+        </thead>
         <tbody>
           {% for t in donnees.taux %}
-            <tr class="{% if t.alerte %}presence-alerte{% endif %}"><td>{{ t.nom }}</td><td>{{ t.matricule }}</td><td>{{ t.classe }}</td><td>{{ t.faites }}</td><td>{{ t.attendues }}</td><td>{{ t.taux }} %</td></tr>
+            <tr class="{% if t.alerte %}presence-alerte{% endif %}">
+              <td>{{ t.nom }}</td>
+              <td>{{ t.matricule }}</td>
+              <td>{{ t.ecole }}</td>
+              <td>{{ t.programme }}</td>
+              <td>{{ t.niveau }}</td>
+              <td class="scan-cellule-quand">{{ t.dernier_quand }}</td>
+              <td>{{ t.jours_presents }}/{{ t.jours_attendus }}</td>
+              <td><strong>{{ t.taux_absence }} %</strong></td>
+              <td>{% if t.alerte %}<span class="badge-alerte">Alerte</span>{% else %}—{% endif %}</td>
+            </tr>
           {% else %}
-            <tr><td colspan="6">Pas encore de taux calculable.</td></tr>
+            <tr><td colspan="9">Aucun taux calculable pour ces filtres.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
+    {% if donnees.pagination_taux.pages > 1 %}
+    <nav class="rapport-pagination" aria-label="Pagination des taux">
+      {% if donnees.pagination_taux.page > 1 %}
+        <a class="bouton bouton-secondaire" href="?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}&page={{ filtres.page }}&page_taux={{ donnees.pagination_taux.page - 1 }}">← Précédent</a>
+      {% endif %}
+      <span class="rapport-page-info">Page {{ donnees.pagination_taux.page }} / {{ donnees.pagination_taux.pages }}</span>
+      {% if donnees.pagination_taux.page < donnees.pagination_taux.pages %}
+        <a class="bouton bouton-secondaire" href="?ecole={{ filtres.ecole }}&niveau={{ filtres.niveau }}&tri={{ filtres.tri }}&ordre={{ filtres.ordre }}&du={{ filtres.du }}&au={{ filtres.au }}&page={{ filtres.page }}&page_taux={{ donnees.pagination_taux.page + 1 }}">Suivant →</a>
+      {% endif %}
+    </nav>
+    {% endif %}
   </article>
 
-  <article class="panneau">
+  <article class="panneau rapport-section">
     <h2>Scans refusés</h2>
     <div class="table-scroll">
-      <table>
-        <thead><tr><th>Quand</th><th>Étudiant</th><th>Motif</th><th>Appareil</th></tr></thead>
+      <table class="rapport-table">
+        <thead><tr><th>Date et heure du scan</th><th>Étudiant</th><th>Motif</th><th>Appareil</th></tr></thead>
         <tbody>
           {% for r in donnees.refus %}
-            <tr><td>{{ r.jour }} {{ r.heure }}</td><td>{{ r.nom }} {{ r.matricule }}</td><td>{{ r.motif }}</td><td>{{ r.appareil }}</td></tr>
+            <tr>
+              <td class="scan-cellule-quand">{{ r.quand or (r.jour ~ ' · ' ~ r.heure) }}</td>
+              <td>{{ r.nom }} {{ r.matricule }}</td>
+              <td>{{ r.motif }}</td>
+              <td>{{ r.appareil }}</td>
+            </tr>
           {% else %}
             <tr><td colspan="4">Aucun refus sur la période.</td></tr>
           {% endfor %}
@@ -98,35 +216,11 @@
     </div>
   </article>
 
-  {% if donnees.heures %}
-  <article class="panneau">
-    <h2>Heures effectives sur le campus</h2>
-    <div class="table-scroll">
-      <table>
-        <thead><tr><th>Jour</th><th>Étudiant</th><th>Minutes</th></tr></thead>
-        <tbody>
-          {% for h in donnees.heures %}
-            <tr><td>{{ h.jour }}</td><td>{{ h.nom }} · {{ h.matricule }}</td><td>{{ h.minutes }}</td></tr>
-          {% endfor %}
-        </tbody>
-      </table>
-    </div>
-  </article>
-  {% endif %}
-
   {% if peut_corriger %}
-  <article class="panneau" id="presence-manuel" data-csrf="{{ csrf }}">
+  <article class="panneau rapport-section" id="presence-manuel" data-csrf="{{ csrf }}">
     <h2>Présence manuelle</h2>
-    <p class="aide">Badge oublié ou perdu : une raison est obligatoire. La correction est journalisée.</p>
+    <p class="aide">Badge oublié ou perdu : une raison est obligatoire.</p>
     <form id="form-manuel" class="grille-form">
-      <label>Séance
-        <select name="seance_id" required>
-          <option value="">—</option>
-          {% for seance in donnees.seances %}
-            <option value="{{ seance.id }}">{{ seance.cours }} · {{ seance.jour }} {{ seance.debut }}</option>
-          {% endfor %}
-        </select>
-      </label>
       <label>Matricule <input name="matricule" required maxlength="40"></label>
       <label>Raison <input name="raison" required maxlength="400" placeholder="Badge oublié"></label>
       <button type="submit">Enregistrer</button>
@@ -140,7 +234,6 @@
       const box = document.getElementById("manuel-msg");
       const corps = {
         csrf: document.getElementById("presence-manuel").dataset.csrf,
-        seance_id: form.seance_id.value,
         matricule: form.matricule.value,
         raison: form.raison.value,
       };

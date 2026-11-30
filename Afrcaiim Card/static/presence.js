@@ -4,8 +4,6 @@
 
   const csrf = racine.dataset.csrf || "";
   const geoloc = racine.dataset.geoloc === "1";
-  const seanceEl = document.getElementById("seance_id");
-  const typeEl = document.getElementById("type_scan");
   const codeEl = document.getElementById("presence-code");
   const formScan = document.getElementById("presence-manuel-scan");
   const resultat = document.getElementById("presence-resultat");
@@ -15,7 +13,6 @@
   const photoEl = document.getElementById("presence-photo");
   const fileEl = document.getElementById("presence-file");
   const video = document.getElementById("presence-video");
-  const canvas = document.getElementById("presence-canvas");
   const FILE = "africaiim-presences-offline";
   const APPAREIL = appareilId();
   let dernierCode = "";
@@ -68,8 +65,14 @@
     resultat.className = `presence-resultat ${data.ok ? "ok" : "ko"}`;
     etatEl.textContent = data.ok ? (data.retard ? "Retard" : "Présent") : "Refusé";
     nomEl.textContent = data.nom || "";
+    const lignes = [];
+    if (data.matricule) lignes.push(data.matricule);
+    if (data.ecole) lignes.push(data.ecole);
+    if (data.programme) lignes.push(data.programme);
+    if (data.niveau) lignes.push(`Niveau ${data.niveau}`);
+    if (data.heure) lignes.push(data.heure);
     metaEl.textContent = data.ok
-      ? `${data.classe || ""}${data.niveau ? ` · ${data.niveau}` : ""} · ${data.heure || ""}`
+      ? lignes.join(" · ")
       : (data.message || "Scan refusé");
     if (data.photo) {
       photoEl.hidden = false;
@@ -96,17 +99,11 @@
   }
 
   async function envoyer(code, horsLigne) {
-    const seanceId = seanceEl.value;
-    if (!seanceId) {
-      montrer({ ok: false, message: "Choisissez le cours ou la salle de la séance en cours." });
-      return;
-    }
     const ou = await coords();
     const corps = {
       csrf,
       code,
-      seance_id: Number(seanceId),
-      type: typeEl.value || "entree",
+      type: "entree",
       appareil: APPAREIL,
       latitude: ou?.latitude,
       longitude: ou?.longitude,
@@ -159,36 +156,6 @@
     codeEl.value = "";
     codeEl.focus();
     envoi = false;
-  });
-
-  document.getElementById("creer-seance")?.addEventListener("click", async () => {
-    const form = document.getElementById("presence-seance");
-    const corps = {
-      csrf,
-      nom: form.nom.value,
-      classe: form.classe.value,
-      salle: form.salle.value,
-      jour: form.jour.value,
-      debut: form.debut.value,
-      fin: form.fin.value,
-    };
-    const reponse = await fetch("/presences/api/seance", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "same-origin",
-      body: JSON.stringify(corps),
-    });
-    const data = await reponse.json();
-    if (!data.ok) {
-      montrer({ ok: false, message: data.message || "Impossible d'ouvrir la séance." });
-      return;
-    }
-    const option = document.createElement("option");
-    option.value = data.seance_id;
-    option.textContent = data.libelle;
-    option.selected = true;
-    seanceEl.append(option);
-    montrer({ ok: true, nom: "Séance ouverte", message: data.libelle, heure: "" });
   });
 
   async function traiterCode(code) {

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import math
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from sqlalchemy import select, text
@@ -18,9 +18,12 @@ from app.presence.models import (
     PresenceScan,
     PresenceSeance,
 )
+from app.services.ecoles import ecole_connue, est_nom_ecole, libelle_niveau
 from app.services.limite import autoriser
 from app.services.metier import carte_courante
 from app.services.statut import libelle_statut, statut_effectif
+
+COURS_AUTO = "Présence du jour"
 
 FUSEAU = ZoneInfo("Africa/Conakry")
 ROLES_SCAN = frozenset({"admin", "securite", "scolarite", "professeur"})
@@ -108,10 +111,54 @@ def _verrouiller(db: Session, etudiant_id: int) -> None:
         db.execute(text("SELECT pg_advisory_xact_lock(:n)"), {"n": 7_400_000 + int(etudiant_id)})
 
 
+def fiche_etudiant(etudiant: Etudiant | None) -> dict:
+    """Nom, matricule, école, programme et niveau figés sur le scan."""
+    if etudiant is None:
+        return {"nom": "", "matricule": "", "ecole": "", "programme": "", "niveau": ""}
+    ecole = ecole_connue(etudiant.filiere) or (etudiant.filiere or "").strip()
+    # Le programme est distinct de l'école : on ne stocke jamais un nom d'école ici.
+    programme = (etudiant.programme or "").strip()
+    if est_nom_ecole(programme) or (ecole and programme.casefold() == ecole.casefold()):
+        programme = ""
+    niveau = libelle_niveau(etudiant.niveau, programme=programme) or (etudiant.niveau or "")
+    return {
+        "nom": f"{etudiant.prenom} {etudiant.nom}".strip(),
+        "matricule": etudiant.matricule or "",
+        "ecole": ecole,
+        "programme": programme,
+        "niveau": niveau,
+    }
+
+
+def seance_automatique(db: Session, moment: datetime, agent_id: int | None = None) -> PresenceSeance:
+    """Une séance par jour calendaire : pas de création manuelle."""
+    jour = _utc(moment).astimezone(FUSEAU).date()
+    cours = db.scalar(select(PresenceCours).where(PresenceCours.nom == COURS_AUTO).limit(1))
+    if cours is None:
+        cours = PresenceCours(nom=COURS_AUTO, classe="", professeur_id=agent_id)
+        db.add(cours)
+        db.flush()
+    seance = db.scalar(
+        select(PresenceSeance).where(PresenceSeance.cours_id == cours.id, PresenceSeance.jour == jour).limit(1)
+    )
+    if seance is None:
+        seance = PresenceSeance(
+            cours_id=cours.id,
+            salle="",
+            jour=jour,
+            debut=time(0, 0),
+            fin=time(23, 59),
+            professeur_id=agent_id,
+        )
+        db.add(seance)
+        db.flush()
+    return seance
+
+
 def _poser(
     db: Session,
     *,
-    etudiant_id: int | None,
+    etudiant: Etudiant | None,
     seance: PresenceSeance | None,
     moment: datetime,
     heure_appareil: datetime | None,
@@ -125,10 +172,16 @@ def _poser(
     longitude: float | None,
     hors_ligne: bool,
 ) -> PresenceScan:
+    fiche = fiche_etudiant(etudiant)
     scan = PresenceScan(
-        etudiant_id=etudiant_id,
+        etudiant_id=etudiant.id if etudiant else None,
         cours_id=seance.cours_id if seance else None,
         seance_id=seance.id if seance else None,
+        nom=fiche["nom"][:170],
+        matricule=fiche["matricule"][:40],
+        ecole=fiche["ecole"][:150],
+        programme=fiche["programme"][:200],
+        niveau=fiche["niveau"][:40],
         scanne_le=_utc(moment),
         heure_appareil=_utc(heure_appareil) if heure_appareil else None,
         type_scan=type_scan if type_scan in {"entree", "sortie"} else "entree",
@@ -151,14 +204,16 @@ def _reponse(ok: bool, message: str, code: str, **suite) -> dict:
 
 
 def _identite(etudiant: Etudiant, carte: Carte, moment: datetime, scan: PresenceScan, retard: bool) -> dict:
+    fiche = fiche_etudiant(etudiant)
     return _reponse(
         True,
         "Présence enregistrée.",
         "accepte",
-        nom=f"{etudiant.prenom} {etudiant.nom}",
-        classe=etudiant.filiere or "",
-        niveau=etudiant.niveau or "",
-        matricule=etudiant.matricule,
+        nom=scan.nom or fiche["nom"],
+        matricule=scan.matricule or fiche["matricule"],
+        ecole=scan.ecole or fiche["ecole"],
+        programme=scan.programme or fiche["programme"],
+        niveau=scan.niveau or fiche["niveau"],
         photo=f"/photo/{carte.jeton}",
         heure=heure_locale(moment),
         retard=retard,
@@ -229,11 +284,11 @@ def enregistrer_scan(
         moment = revendique
 
     reglages = lire_reglages(db)
-    seance = db.get(PresenceSeance, seance_id) if seance_id else None
+    seance = db.get(PresenceSeance, seance_id) if seance_id else seance_automatique(db, moment, agent.id)
     jeton = jeton_depuis_scan(saisie)
     if not jeton:
         _poser(
-            db, etudiant_id=None, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=None, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif="Ce QR n'est pas un badge AFRICAIIM.",
             agent_id=agent.id, appareil=appareil, ip=ip, latitude=latitude, longitude=longitude,
             hors_ligne=hors_ligne,
@@ -244,7 +299,7 @@ def enregistrer_scan(
     carte = db.scalar(select(Carte).where(Carte.jeton == jeton))
     if carte is None:
         _poser(
-            db, etudiant_id=None, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=None, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif="Ce QR n'est pas un badge AFRICAIIM.",
             agent_id=agent.id, appareil=appareil, ip=ip, latitude=latitude, longitude=longitude,
             hors_ligne=hors_ligne,
@@ -253,59 +308,50 @@ def enregistrer_scan(
         return _reponse(False, "Ce QR n'est pas un badge AFRICAIIM.", "qr_invalide")
 
     etudiant = carte.etudiant
+    fiche = fiche_etudiant(etudiant)
     _verrouiller(db, etudiant.id)
     courante = carte_courante(db, etudiant.id)
     if courante is None or courante.id != carte.id:
         motif = "Cet ancien badge n'est plus valable. Réimprimez le badge actuel."
         _poser(
-            db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
             ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
         )
         db.commit()
-        return _reponse(False, motif, "qr_perime", nom=f"{etudiant.prenom} {etudiant.nom}")
+        return _reponse(False, motif, "qr_perime", **fiche)
 
     statut = statut_effectif(courante.statut, courante.date_validite, moment.astimezone(FUSEAU).date())
     if statut != "active":
         motif = f"Cet étudiant n'est pas actif : la carte est {libelle_statut(statut).lower()}."
         _poser(
-            db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
             ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
         )
         db.commit()
-        return _reponse(False, motif, "inactif", nom=f"{etudiant.prenom} {etudiant.nom}", photo=f"/photo/{courante.jeton}")
-
-    if seance is None:
-        motif = "Choisissez le cours ou la salle de la séance en cours."
-        _poser(
-            db, etudiant_id=etudiant.id, seance=None, moment=moment, heure_appareil=heure_appareil,
-            type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
-            ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
-        )
-        db.commit()
-        return _reponse(False, motif, "seance")
+        return _reponse(False, motif, "inactif", photo=f"/photo/{courante.jeton}", **fiche)
 
     ouvert, debut, ferme = _fenetre(seance, reglages.marge_avant_minutes)
     if moment < ouvert or moment > ferme:
         motif = f"Hors séance. Le pointage est ouvert de {heure_locale(ouvert)} à {heure_locale(ferme)}."
         _poser(
-            db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
             ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
         )
         db.commit()
-        return _reponse(False, motif, "hors_seance", nom=f"{etudiant.prenom} {etudiant.nom}")
+        return _reponse(False, motif, "hors_seance", **fiche)
 
     zone = _dans_zone(reglages, latitude, longitude)
     if zone:
         _poser(
-            db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=zone, agent_id=agent.id, appareil=appareil,
             ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
         )
         db.commit()
-        return _reponse(False, zone, "hors_zone", nom=f"{etudiant.prenom} {etudiant.nom}")
+        return _reponse(False, zone, "hors_zone", **fiche)
 
     delai = timedelta(minutes=max(1, int(reglages.delai_minutes or 60)))
     proche = db.scalar(
@@ -321,17 +367,17 @@ def enregistrer_scan(
     )
     if proche is not None:
         prochain = _utc(proche.scanne_le) + delai
-        motif = f"Déjà enregistré à {heure_locale(proche.scanne_le)}. Prochain scan possible à {heure_locale(prochain)}."
+        motif = f"Déjà enregistré à {heure_locale(proche.scanne_le)}. Prochain scan possible à partir de {heure_locale(prochain)}."
         _poser(
-            db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+            db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
             ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
         )
         db.commit()
-        return _reponse(False, motif, "doublon", nom=f"{etudiant.prenom} {etudiant.nom}", photo=f"/photo/{courante.jeton}")
+        return _reponse(False, motif, "doublon", photo=f"/photo/{courante.jeton}", **fiche)
 
     scan = _poser(
-        db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=heure_appareil,
+        db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
         type_scan=type_scan, statut="accepte", motif="", agent_id=agent.id, appareil=appareil,
         ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
     )
@@ -345,21 +391,23 @@ def ajouter_manuel(
     *,
     agent,
     matricule: str,
-    seance_id: int,
-    raison: str,
+    seance_id: int | None = None,
+    raison: str = "",
     type_scan: str = "entree",
     horloge=None,
 ) -> dict:
-    """Présence saisie à la main : la séance peut être finie, la raison est obligatoire."""
+    """Présence saisie à la main : la séance du jour est automatique, la raison est obligatoire."""
     motif = (raison or "").strip()
     if len(motif) < 3:
         return _reponse(False, "Indiquez la raison de cette présence manuelle.", "raison")
     if agent.role not in ROLES_RAPPORT and agent.role != "professeur":
         return _reponse(False, "Vous ne pouvez pas ajouter une présence manuelle.", "role")
-    seance = db.get(PresenceSeance, seance_id)
+    moment = _utc(horloge() if horloge else datetime.now(timezone.utc))
+    seance = db.get(PresenceSeance, seance_id) if seance_id else seance_automatique(db, moment, agent.id)
     if seance is None:
         return _reponse(False, "Cette séance est introuvable.", "seance")
-    if agent.role == "professeur" and seance.professeur_id != agent.id:
+    cours = db.get(PresenceCours, seance.cours_id)
+    if agent.role == "professeur" and cours and cours.nom != COURS_AUTO and seance.professeur_id != agent.id:
         return _reponse(False, "Vous ne corrigez que les séances de vos cours.", "role")
     propre = (matricule or "").strip()
     etudiant = db.scalar(select(Etudiant).where(Etudiant.matricule == propre.upper()))
@@ -370,7 +418,6 @@ def ajouter_manuel(
     courante = carte_courante(db, etudiant.id)
     if courante is None or statut_effectif(courante.statut, courante.date_validite) != "active":
         return _reponse(False, "Cet étudiant n'a pas de carte active.", "inactif")
-    moment = _utc(horloge() if horloge else datetime.now(timezone.utc))
     _verrouiller(db, etudiant.id)
     reglages = lire_reglages(db)
     delai = timedelta(minutes=max(1, int(reglages.delai_minutes or 60)))
@@ -379,7 +426,6 @@ def ajouter_manuel(
         .where(
             PresenceScan.etudiant_id == etudiant.id,
             PresenceScan.statut == "accepte",
-            PresenceScan.seance_id == seance.id,
             PresenceScan.scanne_le > moment - delai,
         )
         .limit(1)
@@ -387,11 +433,11 @@ def ajouter_manuel(
     if proche is not None:
         return _reponse(
             False,
-            f"Déjà enregistré à {heure_locale(proche.scanne_le)}. Prochain scan possible à {heure_locale(_utc(proche.scanne_le) + delai)}.",
+            f"Déjà enregistré à {heure_locale(proche.scanne_le)}. Prochain scan possible à partir de {heure_locale(_utc(proche.scanne_le) + delai)}.",
             "doublon",
         )
     scan = _poser(
-        db, etudiant_id=etudiant.id, seance=seance, moment=moment, heure_appareil=None,
+        db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=None,
         type_scan=type_scan, statut="accepte", motif="", agent_id=agent.id, appareil="manuel",
         ip="", latitude=None, longitude=None, hors_ligne=False,
     )

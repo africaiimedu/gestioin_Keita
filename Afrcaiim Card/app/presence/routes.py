@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime, time
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse, Response
@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.deps import Redirection, get_db, maison, utilisateur_courant
 from app.models import Etudiant, Utilisateur
-from app.presence.models import PresenceCours, PresenceScan, PresenceSeance
+from app.presence.models import PresenceScan
 from app.presence.rapport import construire, pdf_rapport, xlsx_rapport
 from app.presence.service import (
     FUSEAU,
@@ -23,32 +23,12 @@ from app.presence.service import (
     heure_locale,
     jour_locale,
     lire_reglages,
-    ouvrir_seance,
     peut_scanner,
     synchroniser,
 )
 from app.ui import csrf_valide, render
 
 router = APIRouter()
-
-
-def _seances_du_jour(db: Session, agent: Utilisateur) -> list[PresenceSeance]:
-    aujourdhui = datetime.now(FUSEAU).date()
-    requete = (
-        select(PresenceSeance)
-        .where(PresenceSeance.jour == aujourdhui)
-        .order_by(PresenceSeance.debut)
-    )
-    if agent.role == "professeur":
-        requete = requete.where(PresenceSeance.professeur_id == agent.id)
-    return list(db.scalars(requete).all())
-
-
-def _libelle_seance(db: Session, seance: PresenceSeance) -> str:
-    cours = db.get(PresenceCours, seance.cours_id)
-    nom = cours.nom if cours else "Séance"
-    salle = f" · {seance.salle}" if seance.salle else ""
-    return f"{nom}{salle} · {seance.debut.strftime('%H:%M')}–{seance.fin.strftime('%H:%M')}"
 
 
 @router.get("/presences")
@@ -72,26 +52,28 @@ def page_scanner(request: Request, db: Session = Depends(get_db)):
         raise Redirection("/login")
     if not peut_scanner(agent.role):
         raise Redirection(maison(agent.role))
-    seances = _seances_du_jour(db, agent)
-    cours = db.scalars(select(PresenceCours).order_by(PresenceCours.nom)).all()
+    from app.presence.service import seance_automatique
+    seance_automatique(db, datetime.now(FUSEAU), agent.id)
+    db.commit()
     reglages = lire_reglages(db)
     return render(
         request,
         "presence_scanner.html",
         user=agent,
-        seances=[{"id": s.id, "libelle": _libelle_seance(db, s)} for s in seances],
-        cours=cours,
         reglages=reglages,
-        aujourdhui=datetime.now(FUSEAU).date().isoformat(),
     )
 
 
 @router.get("/presences/rapports")
 def page_rapports(
     request: Request,
-    seance_id: int | None = None,
-    cours_id: int | None = None,
+    ecole: str = "",
     classe: str = "",
+    niveau: str = "",
+    tri: str = "quand",
+    ordre: str = "desc",
+    page: int = 1,
+    page_taux: int = 1,
     du: str = "",
     au: str = "",
     db: Session = Depends(get_db),
@@ -101,22 +83,36 @@ def page_rapports(
         raise Redirection("/login")
     if agent.role not in ROLES_RAPPORT and agent.role not in ROLES_SCAN:
         raise Redirection(maison(agent.role))
-    filtres = {
-        "seance_id": seance_id,
-        "cours_id": cours_id or None,
-        "classe": classe,
-        "du": _date(du),
-        "au": _date(au),
-    }
-    donnees = construire(db, agent, **filtres)
-    cours = db.scalars(select(PresenceCours).order_by(PresenceCours.nom)).all()
+    ecole_choisie = ecole or classe
+    tri_propre = tri if tri in {"quand", "ecole", "niveau"} else "quand"
+    ordre_propre = ordre if ordre in {"asc", "desc"} else "desc"
+    donnees = construire(
+        db,
+        agent,
+        ecole=ecole_choisie,
+        niveau=niveau,
+        tri=tri_propre,
+        ordre=ordre_propre,
+        page=page,
+        page_taux=page_taux,
+        du=_date(du),
+        au=_date(au),
+    )
     return render(
         request,
         "presence_rapports.html",
         user=agent,
         donnees=donnees,
-        cours=cours,
-        filtres={"seance_id": seance_id or "", "cours_id": cours_id or "", "classe": classe, "du": du, "au": au},
+        filtres={
+            "ecole": ecole_choisie,
+            "niveau": niveau,
+            "tri": tri_propre,
+            "ordre": ordre_propre,
+            "du": du,
+            "au": au,
+            "page": donnees["pagination"]["page"],
+            "page_taux": donnees["pagination_taux"]["page"],
+        },
         peut_regler=agent.role in ROLES_REGLAGES,
         peut_corriger=agent.role in ROLES_RAPPORT or agent.role == "professeur",
     )
@@ -146,8 +142,6 @@ def page_moi(request: Request, db: Session = Depends(get_db)):
         .order_by(PresenceScan.scanne_le.desc())
         .limit(100)
     ).all()
-    donnees = construire(db, type("A", (), {"role": "admin", "id": 0})(), classe=etudiant.filiere if etudiant else "")
-    taux = next((t for t in donnees["taux"] if t["matricule"] == (etudiant.matricule if etudiant else "")), None)
     return render(
         request,
         "presence_moi.html",
@@ -158,9 +152,9 @@ def page_moi(request: Request, db: Session = Depends(get_db)):
             "heure": heure_locale(s.scanne_le),
             "type": s.type_scan,
             "hors_ligne": s.hors_ligne,
+            "ecole": s.ecole,
+            "programme": s.programme,
         } for s in scans],
-        taux=taux,
-        seuil=donnees["seuil"],
     )
 
 
@@ -178,7 +172,7 @@ async def api_scan(request: Request, db: Session = Depends(get_db)):
         db,
         agent=agent,
         saisie=str(corps.get("code") or ""),
-        seance_id=_entier(corps.get("seance_id")),
+        seance_id=None,
         appareil=str(corps.get("appareil") or request.headers.get("user-agent", ""))[:80],
         ip=request.client.host if request.client else "",
         latitude=_flottant(corps.get("latitude")),
@@ -209,32 +203,6 @@ async def api_sync(request: Request, db: Session = Depends(get_db)):
     return {"ok": True, "resultats": resultats}
 
 
-@router.post("/presences/api/seance")
-async def api_seance(request: Request, db: Session = Depends(get_db)):
-    agent = utilisateur_courant(request, db)
-    if agent is None:
-        return JSONResponse({"ok": False, "message": "Connectez-vous.", "code": "auth"}, status_code=401)
-    corps = await _lire_json(request)
-    if not csrf_valide(request, str(corps.get("csrf") or "")):
-        return JSONResponse({"ok": False, "message": "Formulaire expiré.", "code": "csrf"}, status_code=400)
-    try:
-        seance = ouvrir_seance(
-            db,
-            agent=agent,
-            nom=str(corps.get("nom") or ""),
-            classe=str(corps.get("classe") or ""),
-            salle=str(corps.get("salle") or ""),
-            jour=_date(str(corps.get("jour") or "")) or datetime.now(FUSEAU).date(),
-            debut=_heure(str(corps.get("debut") or "08:00")),
-            fin=_heure(str(corps.get("fin") or "10:00")),
-        )
-    except PermissionError as exc:
-        return JSONResponse({"ok": False, "message": str(exc), "code": "role"}, status_code=403)
-    except ValueError as exc:
-        return JSONResponse({"ok": False, "message": str(exc), "code": "valeur"}, status_code=400)
-    return {"ok": True, "seance_id": seance.id, "libelle": _libelle_seance(db, seance)}
-
-
 @router.post("/presences/api/manuel")
 async def api_manuel(request: Request, db: Session = Depends(get_db)):
     agent = utilisateur_courant(request, db)
@@ -247,7 +215,7 @@ async def api_manuel(request: Request, db: Session = Depends(get_db)):
         db,
         agent=agent,
         matricule=str(corps.get("matricule") or ""),
-        seance_id=int(corps.get("seance_id") or 0),
+        seance_id=None,
         raison=str(corps.get("raison") or ""),
         type_scan=str(corps.get("type") or "entree"),
     )
@@ -282,9 +250,11 @@ async def api_reglages(request: Request, db: Session = Depends(get_db)):
 @router.get("/presences/rapports.pdf")
 def telecharger_pdf(
     request: Request,
-    seance_id: int | None = None,
-    cours_id: int | None = None,
+    ecole: str = "",
     classe: str = "",
+    niveau: str = "",
+    tri: str = "quand",
+    ordre: str = "desc",
     du: str = "",
     au: str = "",
     db: Session = Depends(get_db),
@@ -292,7 +262,13 @@ def telecharger_pdf(
     agent = utilisateur_courant(request, db)
     if agent is None or (agent.role not in ROLES_RAPPORT and agent.role not in ROLES_SCAN):
         raise Redirection("/login")
-    donnees = construire(db, agent, seance_id=seance_id, cours_id=cours_id or None, classe=classe, du=_date(du), au=_date(au))
+    donnees = construire(
+        db, agent,
+        ecole=ecole or classe, niveau=niveau,
+        tri=tri if tri in {"quand", "ecole", "niveau"} else "quand",
+        ordre=ordre if ordre in {"asc", "desc"} else "desc",
+        du=_date(du), au=_date(au), paginer=False,
+    )
     return Response(
         pdf_rapport(donnees),
         media_type="application/pdf",
@@ -303,9 +279,11 @@ def telecharger_pdf(
 @router.get("/presences/rapports.xlsx")
 def telecharger_xlsx(
     request: Request,
-    seance_id: int | None = None,
-    cours_id: int | None = None,
+    ecole: str = "",
     classe: str = "",
+    niveau: str = "",
+    tri: str = "quand",
+    ordre: str = "desc",
     du: str = "",
     au: str = "",
     db: Session = Depends(get_db),
@@ -313,7 +291,13 @@ def telecharger_xlsx(
     agent = utilisateur_courant(request, db)
     if agent is None or (agent.role not in ROLES_RAPPORT and agent.role not in ROLES_SCAN):
         raise Redirection("/login")
-    donnees = construire(db, agent, seance_id=seance_id, cours_id=cours_id or None, classe=classe, du=_date(du), au=_date(au))
+    donnees = construire(
+        db, agent,
+        ecole=ecole or classe, niveau=niveau,
+        tri=tri if tri in {"quand", "ecole", "niveau"} else "quand",
+        ordre=ordre if ordre in {"asc", "desc"} else "desc",
+        du=_date(du), au=_date(au), paginer=False,
+    )
     return Response(
         xlsx_rapport(donnees),
         media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -336,13 +320,6 @@ def _date(valeur: str):
         return date.fromisoformat(valeur)
     except ValueError:
         return None
-
-
-def _heure(valeur: str) -> time:
-    try:
-        return time.fromisoformat(valeur)
-    except ValueError:
-        return time(8, 0)
 
 
 def _entier(valeur):

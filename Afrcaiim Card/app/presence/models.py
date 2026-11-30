@@ -44,6 +44,12 @@ class PresenceScan(Base):
     etudiant_id: Mapped[int | None] = mapped_column(ForeignKey("etudiants.id"), nullable=True)
     cours_id: Mapped[int | None] = mapped_column(ForeignKey("presence_cours.id"), nullable=True)
     seance_id: Mapped[int | None] = mapped_column(ForeignKey("presence_seances.id"), nullable=True, index=True)
+    # Instantané du badge : figé au moment du scan.
+    nom: Mapped[str] = mapped_column(String(170), default="")
+    matricule: Mapped[str] = mapped_column(String(40), default="", index=True)
+    ecole: Mapped[str] = mapped_column(String(150), default="")
+    programme: Mapped[str] = mapped_column(String(200), default="")
+    niveau: Mapped[str] = mapped_column(String(40), default="")
     scanne_le: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
     heure_appareil: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     type_scan: Mapped[str] = mapped_column(String(10), default="entree")

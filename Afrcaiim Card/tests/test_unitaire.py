@@ -131,6 +131,10 @@ def test_annee_scolaire_commence_en_septembre():
     assert annee_academique_courante(date(2026, 9, 29)) == "2026-2027"
     assert annee_academique_courante(date(2026, 8, 31)) == "2025-2026"
     assert ecole_officielle("africaiim tech") == "AFRICAIIM Tech"
+    assert ecole_officielle("Sup de Com") == "AFRICAIIM Sup de Com"
+    assert ecole_officielle("Expertise Comptable") == "AFRICAIIM Expertise Comptable"
+    assert ecole_officielle("Carrières Bancaires") == "AFRICAIIM Carrières Bancaires"
+    assert ecole_officielle("École de Droit et Sciences Politiques") == "AFRICAIIM École de Droit et Sciences Politiques"
     try:
         ecole_officielle("Université AFRICAIIM")
         raise AssertionError("aurait dû refuser")

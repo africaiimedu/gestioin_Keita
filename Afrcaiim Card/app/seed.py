@@ -28,6 +28,7 @@ def initialiser() -> None:
 
     Base.metadata.create_all(bind=engine)
     _colonnes_cantine()
+    _colonnes_presence()
     from app.services.pdf_carte import assurer_modele_vivant
 
     assurer_modele_vivant("modele.json")
@@ -119,6 +120,19 @@ def _colonnes_cantine() -> None:
                 "faite_le TIMESTAMPTZ NOT NULL)"
             )
         )
+
+
+def _colonnes_presence() -> None:
+    with engine.begin() as connexion:
+        for colonne, type_sql in (
+            ("nom", "VARCHAR(170) NOT NULL DEFAULT ''"),
+            ("matricule", "VARCHAR(40) NOT NULL DEFAULT ''"),
+            ("ecole", "VARCHAR(150) NOT NULL DEFAULT ''"),
+            ("programme", "VARCHAR(200) NOT NULL DEFAULT ''"),
+            ("niveau", "VARCHAR(40) NOT NULL DEFAULT ''"),
+        ):
+            connexion.execute(text(f"ALTER TABLE presence_scans ADD COLUMN IF NOT EXISTS {colonne} {type_sql}"))
+        connexion.execute(text("CREATE INDEX IF NOT EXISTS ix_presence_scans_matricule ON presence_scans (matricule)"))
 
 
 def _assurer_cantine_exemple(db) -> None:
