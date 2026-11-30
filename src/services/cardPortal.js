@@ -40,7 +40,7 @@ header.barre{display:none!important}
 .login{min-height:70vh;background:transparent!important;display:grid!important;place-items:center}
 </style>
 <link rel="stylesheet" href="/portail-cartes.css?v=4">
-<script src="/portail-cartes.js?v=5" defer></script>`;
+<script src="/portail-cartes.js?v=6" defer></script>`;
 
 function cookiePair(header, name) {
   const source = Array.isArray(header) ? header.join("; ") : String(header || "");
@@ -88,6 +88,7 @@ function portalAllowed(user, tail) {
   if (tail === "/" || tail === "") return can(user, "cards.manage") || can(user, "kitchen.manage");
   if (tail.startsWith("/m/") || tail === "/menu" || tail.startsWith("/menu/") || tail.startsWith("/messages")) return true;
   if (tail.startsWith("/cantine")) return can(user, "kitchen.manage");
+  if (tail.startsWith("/presences") || tail.startsWith("/securite")) return can(user, "cards.manage");
   if (tail.startsWith("/scan")) return can(user, "kitchen.manage") || can(user, "cards.manage");
   if (tail.startsWith("/login")) return can(user, "cards.manage") || can(user, "kitchen.manage");
   return can(user, "cards.manage");

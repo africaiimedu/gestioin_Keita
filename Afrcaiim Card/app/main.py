@@ -23,6 +23,7 @@ from app.routes.public_routes import router as public_router
 from app.routes.relais_routes import router as relais_router
 from app.routes.securite_routes import router as securite_router
 from app.routes.studio_routes import router as studio_router
+from app.presence.routes import router as presence_router
 from app.seed import initialiser, verifier_base
 
 _PAGE_404 = """<!DOCTYPE html>
@@ -85,6 +86,7 @@ app.include_router(personnel_router)
 app.include_router(espace_router)
 app.include_router(public_router)
 app.include_router(securite_router)
+app.include_router(presence_router)
 app.include_router(inscription_router)
 app.include_router(relais_router)
 app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")

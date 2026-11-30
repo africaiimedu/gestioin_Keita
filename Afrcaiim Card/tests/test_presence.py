@@ -1,0 +1,211 @@
+"""Présences : anti-doublon, hors séance, QR invalide, hors-ligne."""
+
+from __future__ import annotations
+
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, time, timedelta, timezone
+from types import SimpleNamespace
+
+from sqlalchemy import delete, select
+
+from app.database import Base, SessionLocal, engine
+from app.models import Carte, Etudiant, Utilisateur
+from app.presence import models as presence_models  # noqa: F401
+from app.presence.models import PresenceCours, PresenceReglages, PresenceScan, PresenceSeance, PresenceVerrou
+from app.presence.service import enregistrer_scan, jeton_depuis_scan, synchroniser
+from app.security import hash_mot_de_passe
+from app.seed import _colonnes_cantine
+
+
+_MATRICULE = "UA26PR0001"
+_JETON = "presence-test-jeton-secret-001"
+_AGENT = "test.presence.agent"
+
+
+def _nettoyer() -> None:
+    Base.metadata.create_all(bind=engine)
+    _colonnes_cantine()
+    with SessionLocal() as db:
+        etudiant = db.scalar(select(Etudiant).where(Etudiant.matricule == _MATRICULE))
+        if etudiant:
+            db.execute(delete(PresenceScan).where(PresenceScan.etudiant_id == etudiant.id))
+            db.execute(delete(PresenceVerrou).where(PresenceVerrou.etudiant_id == etudiant.id))
+            db.execute(delete(Carte).where(Carte.etudiant_id == etudiant.id))
+            db.execute(delete(Etudiant).where(Etudiant.id == etudiant.id))
+        agent = db.scalar(select(Utilisateur).where(Utilisateur.identifiant == _AGENT))
+        if agent:
+            db.execute(delete(PresenceScan).where(PresenceScan.agent_id == agent.id))
+            db.execute(delete(PresenceSeance).where(PresenceSeance.professeur_id == agent.id))
+            db.execute(delete(PresenceCours).where(PresenceCours.professeur_id == agent.id))
+            db.execute(delete(Utilisateur).where(Utilisateur.id == agent.id))
+        db.commit()
+
+
+def _preparer():
+    _nettoyer()
+    with SessionLocal() as db:
+        reglages = db.get(PresenceReglages, 1)
+        if reglages is None:
+            reglages = PresenceReglages(id=1)
+            db.add(reglages)
+        reglages.delai_minutes = 60
+        reglages.marge_avant_minutes = 15
+        reglages.retard_minutes = 10
+        reglages.geoloc_active = False
+        etudiant = Etudiant(
+            prenom="Awa",
+            nom="Camara",
+            matricule=_MATRICULE,
+            filiere="AFRICAIIM Tech",
+            programme="AFRICAIIM Tech",
+            niveau="CPI 1",
+            annee_academique="2026-2027",
+            date_validite=date(2027, 8, 31),
+            email="awa.presence@example.com",
+        )
+        db.add(etudiant)
+        db.flush()
+        carte = Carte(
+            etudiant_id=etudiant.id,
+            jeton=_JETON,
+            statut="active",
+            date_emission=date.today(),
+            date_validite=date(2027, 8, 31),
+            numero_edition=1,
+        )
+        db.add(carte)
+        agent = Utilisateur(
+            identifiant=_AGENT,
+            mot_de_passe_hash=hash_mot_de_passe("Africaiim-Presence-2026"),
+            role="admin",
+            actif=True,
+            peut_valider_qr=True,
+            doit_changer_mot_de_passe=False,
+        )
+        db.add(agent)
+        db.flush()
+        cours = PresenceCours(nom="Algèbre", classe="AFRICAIIM Tech", professeur_id=agent.id)
+        db.add(cours)
+        db.flush()
+        debut = datetime.now(timezone.utc).astimezone().replace(hour=8, minute=0, second=0, microsecond=0)
+        # séance large autour de « maintenant » pour les tests d'heure injectée
+        seance = PresenceSeance(
+            cours_id=cours.id,
+            salle="A12",
+            jour=debut.date(),
+            debut=time(0, 0),
+            fin=time(23, 59),
+            professeur_id=agent.id,
+        )
+        db.add(seance)
+        db.commit()
+        return etudiant.id, agent.id, seance.id, carte.jeton
+
+
+def test_jeton_lu_depuis_le_qr_du_badge():
+    assert jeton_depuis_scan(f"https://cartes.example/id/{_JETON}") == _JETON
+    assert jeton_depuis_scan(_JETON) == _JETON
+    assert jeton_depuis_scan("pas un badge") == ""
+
+
+def test_doublon_59_min_refuse_61_min_accepte():
+    _etudiant_id, agent_id, seance_id, jeton = _preparer()
+    t0 = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        agent = db.get(Utilisateur, agent_id)
+        premier = enregistrer_scan(
+            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
+            horloge=lambda: t0, limiter=False,
+        )
+        assert premier["ok"] is True
+        refuse = enregistrer_scan(
+            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
+            horloge=lambda: t0 + timedelta(minutes=59), limiter=False,
+        )
+        assert refuse["ok"] is False
+        assert refuse["code"] == "doublon"
+        assert "Déjà enregistré à" in refuse["message"]
+        ok = enregistrer_scan(
+            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
+            horloge=lambda: t0 + timedelta(minutes=61), limiter=False,
+        )
+        assert ok["ok"] is True
+        refuses = db.scalars(select(PresenceScan).where(PresenceScan.statut == "refuse")).all()
+        assert any(s.motif_refus.startswith("Déjà enregistré") for s in refuses)
+
+
+def test_deux_scans_simultanes_un_seul_accepte():
+    _etudiant_id, agent_id, seance_id, jeton = _preparer()
+    t0 = datetime(2026, 11, 30, 11, 0, tzinfo=timezone.utc)
+
+    def coup(_):
+        with SessionLocal() as db:
+            agent = db.get(Utilisateur, agent_id)
+            return enregistrer_scan(
+                db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="race", ip="127.0.0.1",
+                horloge=lambda: t0, limiter=False,
+            )
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        resultats = list(pool.map(coup, range(2)))
+    assert sum(1 for r in resultats if r["ok"]) == 1
+    assert sum(1 for r in resultats if not r["ok"]) == 1
+    with SessionLocal() as db:
+        acceptes = db.scalars(
+            select(PresenceScan).where(PresenceScan.seance_id == seance_id, PresenceScan.statut == "accepte")
+        ).all()
+        assert len(acceptes) == 1
+
+
+def test_qr_falsifie_et_hors_seance_et_inactif():
+    _etudiant_id, agent_id, seance_id, jeton = _preparer()
+    t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        agent = db.get(Utilisateur, agent_id)
+        faux = enregistrer_scan(
+            db, agent=agent, saisie="jeton-invente-qui-nexiste-pas", seance_id=seance_id,
+            appareil="test", ip="127.0.0.1", horloge=lambda: t0, limiter=False,
+        )
+        assert faux["ok"] is False and faux["code"] == "qr_invalide"
+
+        seance = db.get(PresenceSeance, seance_id)
+        seance.debut = time(8, 0)
+        seance.fin = time(9, 0)
+        seance.jour = date(2026, 11, 30)
+        db.commit()
+        hors = enregistrer_scan(
+            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
+            horloge=lambda: datetime(2026, 11, 30, 20, 0, tzinfo=timezone.utc), limiter=False,
+        )
+        assert hors["ok"] is False and hors["code"] == "hors_seance"
+
+        carte = db.scalar(select(Carte).where(Carte.jeton == jeton))
+        carte.statut = "suspendue"
+        db.commit()
+        inactif = enregistrer_scan(
+            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
+            horloge=lambda: datetime(2026, 11, 30, 8, 10, tzinfo=timezone.utc), limiter=False,
+        )
+        assert inactif["ok"] is False and inactif["code"] == "inactif"
+
+
+def test_synchro_hors_ligne_respecte_l_ordre_anti_doublon():
+    _etudiant_id, agent_id, seance_id, jeton = _preparer()
+    t0 = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)
+    with SessionLocal() as db:
+        agent = db.get(Utilisateur, agent_id)
+        # volontairement dans le désordre : le plus récent d'abord dans la liste
+        resultats = synchroniser(
+            db,
+            agent=agent,
+            scans=[
+                {"code": jeton, "seance_id": seance_id, "heure": (t0 + timedelta(minutes=10)).isoformat(), "appareil": "off"},
+                {"code": jeton, "seance_id": seance_id, "heure": t0.isoformat(), "appareil": "off"},
+            ],
+            ip="127.0.0.1",
+            horloge=lambda: t0 + timedelta(minutes=30),
+        )
+        assert resultats[0]["ok"] is True  # après tri : t0
+        assert resultats[1]["ok"] is False and resultats[1]["code"] == "doublon"
+        hors = db.scalars(select(PresenceScan).where(PresenceScan.hors_ligne.is_(True))).all()
+        assert len(hors) >= 2

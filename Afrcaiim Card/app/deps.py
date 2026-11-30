@@ -49,7 +49,9 @@ def maison(role: str) -> str:
         return "/cantine"
     if role == "securite":
         return "/securite"
-    if role in {"professeur", "personnel"}:
+    if role == "professeur":
+        return "/presences/scanner"
+    if role in {"personnel"}:
         return "/menu"
     return "/espace"
 

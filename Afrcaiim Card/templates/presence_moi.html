@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block titre %}Mes présences{% endblock %}
+{% block tete %}
+<link rel="stylesheet" href="/static/presence.css?v=1">
+{% endblock %}
+{% block contenu %}
+<section class="bloc presence">
+  <h1>Mes présences</h1>
+  {% if etudiant %}
+  <p class="intro">{{ etudiant.prenom }} {{ etudiant.nom }} · {{ etudiant.matricule }}</p>
+  {% endif %}
+  {% if taux %}
+  <div class="panneau {% if taux.alerte %}presence-alerte{% endif %}">
+    <p>Taux de présence : <strong>{{ taux.taux }} %</strong> ({{ taux.faites }} / {{ taux.attendues }} séances)</p>
+    {% if taux.alerte %}<p class="aide">Sous le seuil de {{ seuil }} %.</p>{% endif %}
+  </div>
+  {% endif %}
+  <div class="table-scroll panneau">
+    <table>
+      <thead><tr><th>Jour</th><th>Heure</th><th>Passage</th></tr></thead>
+      <tbody>
+        {% for s in scans %}
+          <tr><td>{{ s.jour }}</td><td>{{ s.heure }}</td><td>{{ s.type }}{% if s.hors_ligne %} · hors ligne{% endif %}</td></tr>
+        {% else %}
+          <tr><td colspan="3">Aucune présence enregistrée pour le moment.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

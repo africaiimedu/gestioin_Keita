@@ -24,6 +24,7 @@ def verifier_base() -> None:
 
 def initialiser() -> None:
     from app.cuisine import models as _cuisine_models  # noqa: F401 — tables cuisine_*
+    from app.presence import models as _presence_models  # noqa: F401 — tables presence_*
 
     Base.metadata.create_all(bind=engine)
     _colonnes_cantine()

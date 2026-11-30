@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% block titre %}Réglages présences{% endblock %}
+{% block tete %}
+<link rel="stylesheet" href="/static/presence.css?v=1">
+{% endblock %}
+{% block contenu %}
+<section class="bloc presence">
+  <h1>Réglages des présences</h1>
+  <p class="intro">Le délai anti-doublon, la marge avant le cours et la zone du campus se règlent ici.</p>
+  <form id="form-reglages" class="panneau grille-form" data-csrf="{{ csrf }}">
+    <label>Délai anti-doublon (minutes)
+      <input name="delai_minutes" type="number" min="1" max="240" value="{{ reglages.delai_minutes }}">
+    </label>
+    <label>Marge avant le début du cours (minutes)
+      <input name="marge_avant_minutes" type="number" min="0" max="60" value="{{ reglages.marge_avant_minutes }}">
+    </label>
+    <label>Tolérance de retard (minutes)
+      <input name="retard_minutes" type="number" min="0" max="60" value="{{ reglages.retard_minutes }}">
+    </label>
+    <label>Seuil d'alerte du taux de présence (%)
+      <input name="seuil_taux" type="number" min="1" max="100" value="{{ reglages.seuil_taux }}">
+    </label>
+    <label class="case">
+      <input type="checkbox" name="geoloc_active" value="1" {% if reglages.geoloc_active %}checked{% endif %}>
+      Limiter le scan à la zone du campus
+    </label>
+    <label>Latitude du campus
+      <input name="campus_latitude" value="{{ reglages.campus_latitude or '' }}" placeholder="9.509">
+    </label>
+    <label>Longitude du campus
+      <input name="campus_longitude" value="{{ reglages.campus_longitude or '' }}" placeholder="-13.712">
+    </label>
+    <label>Rayon autorisé (mètres)
+      <input name="campus_rayon_m" type="number" min="20" max="5000" value="{{ reglages.campus_rayon_m }}">
+    </label>
+    <button type="submit">Enregistrer</button>
+    <p class="error" id="reglages-msg" hidden></p>
+  </form>
+  <p class="actions"><a class="bouton bouton-secondaire" href="/presences/scanner">Retour au scanner</a></p>
+</section>
+<script>
+  document.getElementById("form-reglages").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const form = ev.target;
+    const box = document.getElementById("reglages-msg");
+    const corps = {
+      csrf: form.dataset.csrf,
+      delai_minutes: form.delai_minutes.value,
+      marge_avant_minutes: form.marge_avant_minutes.value,
+      retard_minutes: form.retard_minutes.value,
+      seuil_taux: form.seuil_taux.value,
+      geoloc_active: form.geoloc_active.checked,
+      campus_latitude: form.campus_latitude.value,
+      campus_longitude: form.campus_longitude.value,
+      campus_rayon_m: form.campus_rayon_m.value,
+    };
+    const reponse = await fetch("/presences/api/reglages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      credentials: "same-origin",
+      body: JSON.stringify(corps),
+    });
+    const data = await reponse.json();
+    box.hidden = false;
+    box.textContent = data.ok ? "Réglages enregistrés." : (data.message || "Échec");
+    box.className = data.ok ? "flash flash-ok" : "error";
+  });
+</script>
+{% endblock %}

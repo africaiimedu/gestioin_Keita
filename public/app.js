@@ -164,6 +164,8 @@ function carteGroups() {
     ]],
     ["Liens", [
       ["controle", "Contrôle", "/portail/cartes/securite"],
+      ["presences", "Présences", "/portail/cartes/presences/scanner"],
+      ["presences-rapports", "Rapports présences", "/portail/cartes/presences/rapports"],
     ]],
   ];
 }
@@ -222,7 +224,10 @@ function openHome() {
 function placeAllowed() {
   if (state.suite === "cartes") {
     const kitchen = ["cantine", "gestion", "menu", "commandes", "recus", "abonnes", "rapport"].includes(state.carte);
-    return kitchen ? allowed("kitchen.manage") : allowed("cards.manage");
+    const presence = ["presences", "presences-rapports", "controle"].includes(state.carte);
+    if (kitchen) return allowed("kitchen.manage");
+    if (presence) return allowed("cards.manage");
+    return allowed("cards.manage");
   }
   if (state.screen === "tableau") return allowed("dashboard.read") || allowed("dashboard.counts");
   if (state.screen === "depenses") return allowed("expense.write");
@@ -295,6 +300,9 @@ const MENU_INFO = {
   "carte:recus": ["list", "Reçus de la cantine"],
   "carte:abonnes": ["people", "Liste des abonnés à télécharger"],
   "carte:rapport": ["chart", "Totaux de la cuisine"],
+  "carte:controle": ["shield", "Vérifier un badge"],
+  "carte:presences": ["people", "Pointer les présences par QR"],
+  "carte:presences-rapports": ["chart", "Présents, absents et taux"],
 };
 
 function menuIcon(name) {
@@ -519,7 +527,12 @@ function shell() {
   const onlyFinance = financeOnly();
   const cartes = allowed("cards.manage") ? carteGroups()[0][1].map(([id, name]) => [id, name]) : [];
   const cuisine = allowed("kitchen.manage") ? carteGroups()[1][1].map(([id, name]) => [id, name]) : [];
-  const liens = carteGroups()[2][1].filter(() => allowed("cards.manage"));
+  const liens = allowed("cards.manage")
+    ? carteGroups()[2][1].filter(([id]) => id === "controle").map(([id, name]) => [id, name])
+    : [];
+  const presences = allowed("cards.manage")
+    ? carteGroups()[2][1].filter(([id]) => id === "presences" || id === "presences-rapports")
+    : [];
   const menu = onlyFinance
     ? financeBar(financeCurrent)
     : `${dropHtml("Finances", nav(), "screen", financeCurrent)}
@@ -527,6 +540,7 @@ function shell() {
         ${accountsButton(financeCurrent)}
         ${dropHtml("Cartes", cartes, "carte", carteCurrent)}
         ${dropHtml("Cuisine", cuisine, "carte", carteCurrent)}
+        ${dropHtml("Présences", presences, "carte", carteCurrent)}
         ${liens.map(([id, name]) => `<button type="button" data-carte="${id}" class="${carteCurrent === id ? "actif" : ""}">${name}</button>`).join("")}`;
   const accueil = isHomeScreen();
   return `<div class="shell">

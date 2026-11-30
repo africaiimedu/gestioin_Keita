@@ -1,0 +1,78 @@
+{% extends "base.html" %}
+{% block titre %}Présences{% endblock %}
+{% block tete %}
+<link rel="stylesheet" href="/static/presence.css?v=1">
+{% endblock %}
+{% block contenu %}
+<section class="bloc presence" id="presence-app"
+  data-csrf="{{ csrf }}"
+  data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}">
+  <h1>Présences par QR</h1>
+  <p class="intro">Flashez le QR déjà imprimé au dos du badge. Choisissez d'abord la séance, puis scannez en continu.</p>
+
+  <div class="presence-grille">
+    <form id="presence-seance" class="panneau">
+      <h2>Séance en cours</h2>
+      <label>Séance du jour
+        <select name="seance_id" id="seance_id" required>
+          <option value="">— Choisir —</option>
+          {% for seance in seances %}
+            <option value="{{ seance.id }}">{{ seance.libelle }}</option>
+          {% endfor %}
+        </select>
+      </label>
+      <details class="presence-nouvelle">
+        <summary>Ouvrir une nouvelle séance</summary>
+        <label>Cours <input name="nom" list="liste-cours" placeholder="Mathématiques" maxlength="150"></label>
+        <datalist id="liste-cours">{% for c in cours %}<option value="{{ c.nom }}">{% endfor %}</datalist>
+        <label>Classe <input name="classe" placeholder="AFRICAIIM Tech" maxlength="150"></label>
+        <label>Salle <input name="salle" placeholder="A12" maxlength="80"></label>
+        <label>Jour <input name="jour" type="date" value="{{ aujourdhui }}"></label>
+        <div class="presence-heures">
+          <label>Début <input name="debut" type="time" value="08:00"></label>
+          <label>Fin <input name="fin" type="time" value="10:00"></label>
+        </div>
+        <button type="button" id="creer-seance">Créer la séance</button>
+      </details>
+      <label>Type de passage
+        <select name="type" id="type_scan">
+          <option value="entree">Entrée</option>
+          <option value="sortie">Sortie</option>
+        </select>
+      </label>
+    </form>
+
+    <div class="panneau presence-scan">
+      <h2>Scanner</h2>
+      <div class="presence-camera">
+        <video id="presence-video" playsinline muted></video>
+        <canvas id="presence-canvas" hidden></canvas>
+      </div>
+      <p class="aide" id="presence-camera-aide">La caméra reste ouverte : présentez les badges l'un après l'autre.</p>
+      <form id="presence-manuel-scan" class="filtres">
+        <input name="code" id="presence-code" placeholder="Flashez le QR, ou collez le lien /id/…" maxlength="400" autocomplete="off" autofocus>
+        <button type="submit">Pointer</button>
+      </form>
+      <p class="presence-file" id="presence-file" hidden></p>
+    </div>
+  </div>
+
+  <div id="presence-resultat" class="presence-resultat" hidden role="status" aria-live="polite">
+    <img id="presence-photo" alt="" width="96" height="128" hidden>
+    <div>
+      <p class="presence-etat" id="presence-etat"></p>
+      <p class="presence-nom" id="presence-nom"></p>
+      <p class="presence-meta" id="presence-meta"></p>
+    </div>
+  </div>
+
+  <p class="actions">
+    <a class="bouton bouton-secondaire" href="/presences/rapports">Rapports</a>
+    <a class="bouton bouton-secondaire" href="/securite">Contrôle des cartes</a>
+    {% if user.role in ["admin", "scolarite"] %}
+      <a class="bouton bouton-secondaire" href="/presences/reglages">Réglages</a>
+    {% endif %}
+  </p>
+</section>
+<script src="/static/presence.js?v=1" defer></script>
+{% endblock %}

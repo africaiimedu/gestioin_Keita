@@ -1,0 +1,84 @@
+.presence .presence-grille {
+  display: grid;
+  grid-template-columns: minmax(240px, 0.9fr) minmax(280px, 1.2fr);
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.presence-camera {
+  position: relative;
+  background: #0c3d2e;
+  border-radius: 14px;
+  overflow: hidden;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 0.8rem;
+}
+.presence-camera video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.presence-heures {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+.presence-nouvelle {
+  margin: 0.6rem 0 1rem;
+}
+.presence-resultat {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  border-radius: 16px;
+  padding: 1rem 1.2rem;
+  margin: 1rem 0;
+  color: #fff;
+}
+.presence-resultat.ok { background: #004C22; }
+.presence-resultat.ko { background: #8b1e1e; }
+.presence-resultat img {
+  width: 96px;
+  height: 128px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #fff;
+}
+.presence-etat { margin: 0; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+.presence-nom { margin: 0.2rem 0; font-size: 1.35rem; font-weight: 700; }
+.presence-meta { margin: 0; opacity: 0.92; }
+.presence-file { color: #8a5a00; font-weight: 650; }
+.presence-alerte { background: #fff4de; }
+.presence-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  min-height: 120px;
+  padding-top: 0.5rem;
+}
+.presence-bar {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  min-width: 0;
+}
+.presence-bar span {
+  display: block;
+  width: 100%;
+  max-width: 36px;
+  min-height: 4px;
+  border-radius: 8px 8px 2px 2px;
+  background: #004C22;
+}
+.presence-bar small {
+  text-align: center;
+  font-size: 0.7rem;
+  color: #3d6b52;
+  line-height: 1.2;
+}
+@media (max-width: 760px) {
+  .presence .presence-grille { grid-template-columns: 1fr; }
+}

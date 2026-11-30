@@ -176,6 +176,7 @@
     else if (path.startsWith("/cantine/commandes")) ordersPage(hero);
     else if (path.startsWith("/cantine/menu")) menuPage(hero);
     else if (path.startsWith("/securite")) emptyState("Flashez le QR au dos de la carte : présence et appartenance à AFRICAIIM sont validées tout de suite, sans code.");
+    else if (path.startsWith("/presences")) emptyState("Choisissez la séance, puis flashez les badges. Le pointage reste ouvert tant que la caméra tourne.");
     else if (path === "/admin/lot") emptyState("Choisissez une école et une année, puis cliquez sur « Préparer » pour voir les cartes prêtes.");
     yesNo();
     labelTables();

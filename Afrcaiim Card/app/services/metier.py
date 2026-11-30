@@ -458,6 +458,7 @@ ROLES_PERSONNEL = (
     ("scolarite", "Scolarité"),
     ("cuisiniere", "Cuisinière"),
     ("securite", "Sécurité"),
+    ("professeur", "Professeur"),
 )
 _ROLES_CREABLES = {code for code, _libelle in ROLES_PERSONNEL}
 _IDENTIFIANT = re.compile(r"^[a-z0-9][a-z0-9._-]{2,39}$")
