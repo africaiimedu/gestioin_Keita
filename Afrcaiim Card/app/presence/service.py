@@ -7,7 +7,7 @@ import re
 from datetime import date, datetime, time, timedelta, timezone
 from zoneinfo import ZoneInfo
 
-from sqlalchemy import select, text
+from sqlalchemy import delete, select, text
 from sqlalchemy.orm import Session
 
 from app.models import Carte, Etudiant
@@ -196,7 +196,28 @@ def _poser(
     )
     db.add(scan)
     db.flush()
+    if statut == "refuse":
+        purger_refus_anciens(db, garder=10)
     return scan
+
+
+REFUS_MAX = 10
+
+
+def purger_refus_anciens(db: Session, garder: int = REFUS_MAX) -> int:
+    """Ne conserve que les N derniers scans refusés (avec motif) ; le reste est effacé."""
+    ids = list(
+        db.scalars(
+            select(PresenceScan.id)
+            .where(PresenceScan.statut == "refuse")
+            .order_by(PresenceScan.scanne_le.desc())
+            .offset(max(0, int(garder)))
+        ).all()
+    )
+    if not ids:
+        return 0
+    db.execute(delete(PresenceScan).where(PresenceScan.id.in_(ids)))
+    return len(ids)
 
 
 def _reponse(ok: bool, message: str, code: str, **suite) -> dict:

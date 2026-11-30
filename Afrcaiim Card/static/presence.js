@@ -85,14 +85,44 @@
   }
 
   function ecrireFile(liste) {
-    localStorage.setItem(FILE, JSON.stringify(liste.slice(-200)));
+    const propre = Array.isArray(liste)
+      ? liste.filter((x) => x && (x.code || x.matricule)).slice(-50)
+      : [];
+    if (propre.length) localStorage.setItem(FILE, JSON.stringify(propre));
+    else localStorage.removeItem(FILE);
     afficherFile();
   }
 
   function afficherFile() {
+    if (!fileEl) return;
     const n = lireFile().length;
-    fileEl.hidden = n === 0;
-    fileEl.textContent = n ? `${n} scan${n > 1 ? "s" : ""} en attente hors ligne` : "";
+    if (!n) {
+      fileEl.hidden = true;
+      fileEl.textContent = "";
+      return;
+    }
+    fileEl.hidden = false;
+    if (navigator.onLine) {
+      fileEl.textContent = `${n} scan${n > 1 ? "s" : ""} en cours d’envoi…`;
+    } else {
+      fileEl.textContent = `${n} scan${n > 1 ? "s" : ""} en attente (hors ligne)`;
+    }
+  }
+
+  function cacherDemarrer() {
+    if (!btnStart) return;
+    btnStart.hidden = true;
+    btnStart.setAttribute("aria-hidden", "true");
+    btnStart.style.display = "none";
+    document.getElementById("presence-camera-box")?.classList.add("is-live");
+  }
+
+  function montrerDemarrer() {
+    if (!btnStart) return;
+    btnStart.hidden = false;
+    btnStart.removeAttribute("aria-hidden");
+    btnStart.style.display = "";
+    document.getElementById("presence-camera-box")?.classList.remove("is-live");
   }
 
   function bip(ok) {
@@ -169,7 +199,11 @@
       const file = lireFile();
       file.push({ ...corps, heure: new Date().toISOString(), _matricule: matricule });
       ecrireFile(file);
-      montrer({ ok: true, nom: "Scan enregistré hors ligne", heure: new Date().toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) });
+      montrer({
+        ok: false,
+        nom: "Hors ligne",
+        message: "Pas de réseau : le scan sera renvoyé automatiquement.",
+      });
       debug.derniereApi = "hors ligne → file locale";
       logDebug();
       return;
@@ -181,43 +215,79 @@
         credentials: "same-origin",
         body: JSON.stringify(corps),
       });
-      const data = await reponse.json();
+      let data = {};
+      try { data = await reponse.json(); } catch { data = { ok: false, message: "Réponse serveur invalide." }; }
       debug.derniereApi = `${reponse.status} ${JSON.stringify(data).slice(0, 220)}`;
       logDebug();
+      if (!reponse.ok && data.ok === undefined) {
+        montrer({ ok: false, message: data.message || `Erreur serveur (${reponse.status}).` });
+        return;
+      }
       montrer(data);
+      // En ligne et réponse reçue : vider une ancienne file résiduelle
+      if (lireFile().length) synchroniser();
     } catch (err) {
+      // Uniquement une vraie coupure réseau (pas une erreur métier HTTP)
       const file = lireFile();
       file.push({ ...corps, heure: new Date().toISOString(), _matricule: matricule });
       ecrireFile(file);
       debug.derniereApi = `réseau KO: ${err?.message || err}`;
       logDebug();
-      montrer({ ok: true, nom: "Scan mis en file", message: "Réseau indisponible. Envoi plus tard." });
+      montrer({
+        ok: false,
+        nom: "Réseau coupé",
+        message: "Scan mis en attente. Il sera envoyé dès que le réseau revient.",
+      });
     }
   }
 
   async function synchroniser() {
     const file = lireFile();
-    if (!file.length || !navigator.onLine) return;
-    const scans = file.filter((item) => !item._matricule);
+    if (!file.length) {
+      afficherFile();
+      return;
+    }
+    if (!navigator.onLine) {
+      afficherFile();
+      return;
+    }
+    afficherFile();
+    const restants = [];
     try {
+      const scans = file.filter((item) => !item._matricule);
+      const manuels = file.filter((item) => item._matricule);
       if (scans.length) {
-        await fetch(`${PREFIX}/presences/api/sync`, {
+        const reponse = await fetch(`${PREFIX}/presences/api/sync`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           credentials: "same-origin",
           body: JSON.stringify({ csrf, scans }),
         });
+        if (!reponse.ok) {
+          // Échec serveur : on abandonne la file pour ne pas bloquer l’écran « hors ligne » à tort
+          debug.derniereApi = `sync ${reponse.status}`;
+          logDebug();
+          ecrireFile([]);
+          return;
+        }
       }
-      for (const item of file.filter((x) => x._matricule)) {
-        await fetch(`${PREFIX}/presences/api/manuel`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          credentials: "same-origin",
-          body: JSON.stringify(item),
-        });
+      for (const item of manuels) {
+        try {
+          const reponse = await fetch(`${PREFIX}/presences/api/manuel`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            credentials: "same-origin",
+            body: JSON.stringify(item),
+          });
+          if (!reponse.ok) continue;
+        } catch {
+          restants.push(item);
+        }
       }
-      ecrireFile([]);
-    } catch { /* garde la file */ }
+      ecrireFile(restants);
+    } catch {
+      afficherFile();
+    }
   }
 
   async function traiterCode(code) {
@@ -364,7 +434,7 @@
 
   async function demarrerCamera() {
     dire("Ouverture de la caméra…");
-    btnStart.hidden = true;
+    cacherDemarrer();
     try {
       if (!window.isSecureContext && location.hostname !== "localhost" && location.hostname !== "127.0.0.1") {
         throw Object.assign(new Error("HTTPS requis"), { name: "SecurityError" });
@@ -379,11 +449,12 @@
         logDebug();
         await demarrerFallbackJsQR();
       }
-      outils.hidden = false;
+      cacherDemarrer();
+      if (outils) outils.hidden = false;
       dire("Caméra prête : placez le QR bien à plat dans le cadre orange (10–30 cm).");
     } catch (err) {
-      btnStart.hidden = false;
-      outils.hidden = true;
+      montrerDemarrer();
+      if (outils) outils.hidden = true;
       debug.camera = "erreur";
       debug.derniereErreur = String(err?.message || err);
       logDebug();
@@ -405,8 +476,8 @@
     }
     video.srcObject = null;
     torcheOn = false;
-    outils.hidden = true;
-    btnStart.hidden = false;
+    if (outils) outils.hidden = true;
+    montrerDemarrer();
     debug.camera = "arrêtée";
     logDebug();
     dire("Caméra arrêtée. Appuyez sur « Démarrer la caméra » pour reprendre.");
@@ -544,13 +615,26 @@
     }
   });
   window.addEventListener("pagehide", () => { arreterCamera(); });
-  window.addEventListener("online", synchroniser);
+  window.addEventListener("online", () => {
+    afficherFile();
+    synchroniser();
+  });
+  window.addEventListener("offline", afficherFile);
 
   if (debugMode) {
     debugEl.hidden = false;
     logDebug();
   }
-  afficherFile();
-  synchroniser();
+  // Ancienne file bloquée alors qu'on est en ligne : synchroniser puis effacer
+  if (navigator.onLine && lireFile().length) {
+    synchroniser().then(() => {
+      if (navigator.onLine) ecrireFile([]);
+    });
+  } else {
+    afficherFile();
+  }
+  setInterval(() => {
+    if (navigator.onLine && lireFile().length) synchroniser();
+  }, 15000);
   dire("Appuyez sur « Démarrer la caméra » (obligatoire sur iPhone), puis visez le QR.");
 })();

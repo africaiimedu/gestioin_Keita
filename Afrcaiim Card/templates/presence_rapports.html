@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Rapports de présence{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=11">
+<link rel="stylesheet" href="/static/presence.css?v=12">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence presence-rapport">
@@ -207,9 +207,10 @@
 
   <article class="panneau rapport-section">
     <h2>Scans refusés</h2>
+    <p class="aide">10 derniers refus conservés (avec motif). Les plus anciens sont effacés.</p>
     <div class="table-scroll">
       <table class="rapport-table">
-        <thead><tr><th>Date et heure du scan</th><th>Étudiant</th><th>Motif</th><th>Appareil</th></tr></thead>
+        <thead><tr><th>Date et heure</th><th>Étudiant</th><th>Motif</th><th>Appareil</th></tr></thead>
         <tbody>
           {% for r in donnees.refus %}
             <tr>
@@ -219,7 +220,7 @@
               <td>{{ r.appareil }}</td>
             </tr>
           {% else %}
-            <tr><td colspan="4">Aucun refus sur la période.</td></tr>
+            <tr><td colspan="4">Aucun refus récent.</td></tr>
           {% endfor %}
         </tbody>
       </table>

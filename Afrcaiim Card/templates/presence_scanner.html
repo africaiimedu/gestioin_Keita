@@ -1,10 +1,10 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=11">
+<link rel="stylesheet" href="/static/presence.css?v=12">
 {% endblock %}
 {% block contenu %}
-<section class="bloc presence" id="presence-app"
+<section class="bloc presence presence-mobile" id="presence-app"
   data-csrf="{{ csrf }}"
   data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}"
   data-debug="{{ 1 if request.query_params.get('debug') == '1' else 0 }}">
@@ -67,5 +67,5 @@
 </section>
 <script src="/static/qr-scanner.umd.min.js"></script>
 <script src="/static/jsqr.min.js?v=2"></script>
-<script src="/static/presence.js?v=10" defer></script>
+<script src="/static/presence.js?v=12" defer></script>
 {% endblock %}

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 from app.config import ROOT
 from app.models import Etudiant, Utilisateur
 from app.presence.models import PresenceCours, PresenceScan, PresenceSeance
-from app.presence.service import FUSEAU, lire_reglages
+from app.presence.service import FUSEAU, lire_reglages, purger_refus_anciens
 from app.services.ecoles import ECOLES, ecole_connue, est_nom_ecole
 from app.services.pdf_carte import assurer_polices
 
@@ -103,6 +103,8 @@ PAR_PAGE = 10
 
 
 def construire(db: Session, agent, **filtres) -> dict:
+    if purger_refus_anciens(db, garder=10):
+        db.commit()
     reglages = lire_reglages(db)
     seuil = int(reglages.seuil_taux or 75)
     niveau = str(filtres.pop("niveau", "") or "").strip()
@@ -120,6 +122,8 @@ def construire(db: Session, agent, **filtres) -> dict:
     presents = [p for p in presents_bruts if not niveau or (p.get("niveau") or "") == niveau]
     if niveau:
         refus = [r for r in refus if (r.get("niveau") or "") == niveau]
+    # Affichage + mémoire : seulement les 10 derniers refus (tri date décroissante déjà dans _scans)
+    refus = refus[:10]
     presents = _trier_lignes(presents, tri=tri, ordre=ordre)
     # taux calculé sur les passages filtrés (école + niveau)
     taux = _taux_absence(db, presents, ecole=ecole, seuil=seuil)
