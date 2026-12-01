@@ -3,8 +3,15 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import date, datetime, time, timezone
+from pathlib import Path
 from zoneinfo import ZoneInfo
+
+# Permet d'exécuter : .venv/bin/python scripts/purger_scans_presence_test.py
+RACINE = Path(__file__).resolve().parents[1]
+if str(RACINE) not in sys.path:
+    sys.path.insert(0, str(RACINE))
 
 from sqlalchemy import delete, select
 
