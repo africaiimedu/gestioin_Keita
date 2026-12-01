@@ -1019,7 +1019,7 @@ function bindDashboard(screen) {
   screen.querySelectorAll("[data-student]").forEach((button) => button.addEventListener("click", () => openStudent(button.dataset.student)));
 }
 
-/** Toutes les écoles, même sans étudiant, avec leur nombre d'inscrits. */
+/** Toutes les écoles, même sans étudiant, avec leur nombre d'inscrits par année exacte. */
 function schoolCounts(data) {
   const counts = new Map((data.byProgram || []).map((item) => [item.program, item]));
   const names = (state.catalog?.programs || []).map((item) => item.name);
@@ -1029,9 +1029,10 @@ function schoolCounts(data) {
     return {
       program: name,
       students: found.students || 0,
-      bachelor: found.bachelor || 0,
+      bachelor1: found.bachelor1 || 0,
       bachelor2: found.bachelor2 || 0,
-      master: found.master || 0,
+      master1: found.master1 || 0,
+      master2: found.master2 || 0,
       scholars: found.scholars || 0,
       paid: found.paid || 0,
       due: found.due || 0,
@@ -1110,15 +1111,16 @@ function patchDashboard(root, data, control) {
       tile.querySelector(".muted").textContent = note;
     }
   }
-  const cycles = data.cycles || { bachelor: 0, bachelor2: 0, master: 0, tech: 0, scholars: 0 };
-  const bachelor = root.querySelector(".dash-bachelor");
-  if (bachelor) bachelor.textContent = String(cycles.bachelor);
-  const bachelor2 = root.querySelector(".dash-bachelor2");
-  if (bachelor2) bachelor2.textContent = String(cycles.bachelor2 || 0);
-  const master = root.querySelector(".dash-master");
-  if (master) master.textContent = String(cycles.master);
-  const scholars = root.querySelector(".dash-scholars");
-  if (scholars) scholars.textContent = String(cycles.scholars || 0);
+  const cycles = data.cycles || { bachelor1: 0, bachelor2: 0, master1: 0, master2: 0, scholars: 0 };
+  const writeCycle = (sel, value) => {
+    const el = root.querySelector(sel);
+    if (el) el.textContent = String(value || 0);
+  };
+  writeCycle(".dash-bachelor1", cycles.bachelor1);
+  writeCycle(".dash-bachelor2", cycles.bachelor2);
+  writeCycle(".dash-master1", cycles.master1);
+  writeCycle(".dash-master2", cycles.master2);
+  writeCycle(".dash-scholars", cycles.scholars);
   const count = root.querySelector(".dash-count");
   if (count) count.textContent = String(data.students);
   const plural = root.querySelector(".dash-plural");
@@ -1126,16 +1128,17 @@ function patchDashboard(root, data, control) {
   for (const item of schoolCounts(data)) {
     const chip = root.querySelector(`[data-school-count="${CSS.escape(item.program)}"]`);
     if (!chip) continue;
-    const bachelor = chip.querySelector(".school-bachelor");
-    const bachelor2 = chip.querySelector(".school-bachelor2");
-    const master = chip.querySelector(".school-master");
-    const scholars = chip.querySelector(".school-scholars");
+    const writeSchool = (sel, value) => {
+      const el = chip.querySelector(sel);
+      if (el) el.textContent = String(value || 0);
+    };
+    writeSchool(".school-bachelor1", item.bachelor1);
+    writeSchool(".school-bachelor2", item.bachelor2);
+    writeSchool(".school-master1", item.master1);
+    writeSchool(".school-master2", item.master2);
+    writeSchool(".school-scholars", item.scholars);
     const paid = chip.querySelector(".school-paid");
     const due = chip.querySelector(".school-due");
-    if (bachelor) bachelor.textContent = String(item.bachelor);
-    if (bachelor2) bachelor2.textContent = String(item.bachelor2);
-    if (master) master.textContent = String(item.master);
-    if (scholars) scholars.textContent = String(item.scholars || 0);
     if (paid && seesMoney()) paid.textContent = gnf(item.paid);
     if (due && seesMoney()) due.textContent = gnf(item.due);
   }
@@ -1177,7 +1180,7 @@ function peopleHtml(data) {
 
 function dashboardHtml(data, control) {
   const countsOnly = !seesMoney() || data.hideAmounts;
-  const cycles = data.cycles || { bachelor: 0, bachelor2: 0, master: 0, tech: 0, scholars: 0 };
+  const cycles = data.cycles || { bachelor1: 0, bachelor2: 0, master1: 0, master2: 0, scholars: 0 };
   const rate = Math.min(100, (data.rate?.tenths || 0) / 10);
   const circ = (2 * Math.PI * 46).toFixed(2);
   const dueBase = Math.max(data.due, 1);
@@ -1204,13 +1207,14 @@ function dashboardHtml(data, control) {
           </time>
           <span>Conakry · <span class="dash-count">${data.students}</span> étudiant<span class="dash-plural">${data.students > 1 ? "s" : ""}</span></span>
         </p>
-        <ul class="dash-cycles" aria-label="Totaux par cycle">
-          <li>Total Bachelor <strong class="dash-bachelor">${cycles.bachelor}</strong></li>
+        <ul class="dash-cycles" aria-label="Totaux par année">
+          <li>Bachelor 1 <strong class="dash-bachelor1">${cycles.bachelor1 || 0}</strong></li>
           <li>Bachelor 2 <strong class="dash-bachelor2">${cycles.bachelor2 || 0}</strong></li>
-          <li>Total Master <strong class="dash-master">${cycles.master}</strong></li>
+          <li>Master 1 <strong class="dash-master1">${cycles.master1 || 0}</strong></li>
+          <li>Master 2 <strong class="dash-master2">${cycles.master2 || 0}</strong></li>
           <li><button class="dash-cycle-link" data-go="etudiants" data-filter="boursier" type="button">Boursiers <strong class="dash-scholars">${cycles.scholars || 0}</strong></button></li>
         </ul>
-        <ul class="dash-schools" aria-label="${countsOnly ? "Effectifs par école" : "Bachelor, Master et montants par école"}">${schoolCounts(data).map((item) => `<li data-school-count="${esc(item.program)}"><span class="name">${esc(shortSchool(item.program))}</span><span>Bachelor <strong class="school-bachelor">${item.bachelor}</strong></span><span>Bachelor 2 <strong class="school-bachelor2">${item.bachelor2}</strong></span><span>Master <strong class="school-master">${item.master}</strong></span><span>Boursiers <strong class="school-scholars">${item.scholars || 0}</strong></span>${schoolMoney(item)}</li>`).join("")}</ul>
+        <ul class="dash-schools" aria-label="${countsOnly ? "Effectifs par école" : "Effectifs et montants par école"}">${schoolCounts(data).map((item) => `<li data-school-count="${esc(item.program)}"><span class="name">${esc(shortSchool(item.program))}</span><span>Bachelor 1 <strong class="school-bachelor1">${item.bachelor1}</strong></span><span>Bachelor 2 <strong class="school-bachelor2">${item.bachelor2}</strong></span><span>Master 1 <strong class="school-master1">${item.master1}</strong></span><span>Master 2 <strong class="school-master2">${item.master2}</strong></span><span>Boursiers <strong class="school-scholars">${item.scholars || 0}</strong></span>${schoolMoney(item)}</li>`).join("")}</ul>
       </div>
       ${countsOnly ? "" : `<div class="dash-hero-side">
         <div class="donut-wrap">

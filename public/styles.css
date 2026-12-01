@@ -1333,7 +1333,7 @@ tr.clickable:hover { background: #f3f8f4; }
   border: 36px solid rgba(226, 163, 26, 0.18); animation: halo 10s ease-in-out infinite alternate;
 }
 .dash-hero h1 { color: #fff; font-size: 2.2rem; }
-.dash-schools { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; max-width: 760px; }
+.dash-schools { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; max-width: 920px; }
 .dash-cycles { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
 .dash-cycle-link {
   display: inline; margin: 0; padding: 0; border: 0; background: transparent;

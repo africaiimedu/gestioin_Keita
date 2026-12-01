@@ -609,12 +609,35 @@ function studentCycle(level) {
   return "bachelor";
 }
 
-/** Effectifs par cycle : Bachelor (Licence, années de bachelor, CPI), Master, MIAGE. */
+/** Année exacte pour le tableau de bord (pas de « Bachelor » / « Master » regroupés). */
+function levelYearKey(level) {
+  const code = String(level || "").toLowerCase();
+  if (code === "bachelor_1") return "bachelor1";
+  if (code === "bachelor_2") return "bachelor2";
+  if (code === "bachelor_3") return "bachelor3";
+  if (code === "master_1") return "master1";
+  if (code === "master_2") return "master2";
+  return null;
+}
+
+function emptyYearCounts() {
+  return { bachelor1: 0, bachelor2: 0, bachelor3: 0, master1: 0, master2: 0 };
+}
+
+/** Effectifs : années exactes + totaux cycle (compat) + boursiers. */
 function cycleCounts(rows) {
-  const counts = { bachelor: 0, bachelor2: 0, master: 0, tech: 0, scholars: 0 };
+  const counts = {
+    ...emptyYearCounts(),
+    bachelor: 0,
+    master: 0,
+    tech: 0,
+    scholars: 0,
+  };
   for (const row of rows) {
-    counts[studentCycle(row.student.level)] += 1;
-    if (String(row.student.level || "") === "bachelor_2") counts.bachelor2 += 1;
+    const cycle = studentCycle(row.student.level);
+    counts[cycle] += 1;
+    const year = levelYearKey(row.student.level);
+    if (year) counts[year] += 1;
     if (row.scholar) counts.scholars += 1;
   }
   return counts;
@@ -763,7 +786,19 @@ export async function dashboard(db, filters, asOf = todayInConakry()) {
   const byProgram = new Map();
   for (const row of rows) {
     const key = row.student.program_name;
-    if (!byProgram.has(key)) byProgram.set(key, { program: key, paid: 0, reste: 0, due: 0, students: 0, bachelor: 0, bachelor2: 0, master: 0, scholars: 0 });
+    if (!byProgram.has(key)) {
+      byProgram.set(key, {
+        program: key,
+        paid: 0,
+        reste: 0,
+        due: 0,
+        students: 0,
+        ...emptyYearCounts(),
+        bachelor: 0,
+        master: 0,
+        scholars: 0,
+      });
+    }
     const bucket = byProgram.get(key);
     bucket.paid += row.situation.paid;
     bucket.reste += row.situation.reste;
@@ -771,7 +806,8 @@ export async function dashboard(db, filters, asOf = todayInConakry()) {
     bucket.students += 1;
     const cycle = studentCycle(row.student.level);
     if (cycle === "bachelor" || cycle === "master") bucket[cycle] += 1;
-    if (String(row.student.level || "") === "bachelor_2") bucket.bachelor2 += 1;
+    const year = levelYearKey(row.student.level);
+    if (year) bucket[year] += 1;
     if (row.scholar) bucket.scholars += 1;
   }
 
@@ -847,9 +883,13 @@ export function countsOnlyDashboard(data) {
     byProgram: (data.byProgram || []).map((row) => ({
       program: row.program,
       students: row.students,
-      bachelor: row.bachelor,
-      bachelor2: row.bachelor2,
-      master: row.master,
+      bachelor1: row.bachelor1 || 0,
+      bachelor2: row.bachelor2 || 0,
+      bachelor3: row.bachelor3 || 0,
+      master1: row.master1 || 0,
+      master2: row.master2 || 0,
+      bachelor: row.bachelor || 0,
+      master: row.master || 0,
       scholars: row.scholars || 0,
     })),
     hideAmounts: true,

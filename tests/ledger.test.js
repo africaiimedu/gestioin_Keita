@@ -912,6 +912,37 @@ test("tableau de bord : un costume entièrement payé compte, un costume partiel
   assert.equal(after.cycles.bachelor, before.cycles.bachelor + 2);
 });
 
+test("tableau de bord : Bachelor 1/2 et Master 1/2 sont comptés exactement, sans amalgamer", async () => {
+  const program = await db.prepare("SELECT id FROM programs WHERE code = 'ABS'").get();
+  const programName = (await db.prepare("SELECT name FROM programs WHERE id = ?").get(program.id)).name;
+  const before = await domain.dashboard(db, {});
+  await domain.createStudent(db, agent, {
+    lastName: "ANNEE", firstName: "B1", programId: program.id, level: "bachelor_1", phone: "620111101", paymentAmount: 0,
+  });
+  await domain.createStudent(db, agent, {
+    lastName: "ANNEE", firstName: "B2", programId: program.id, level: "bachelor_2", phone: "620111102", paymentAmount: 0,
+  });
+  await domain.createStudent(db, agent, {
+    lastName: "ANNEE", firstName: "M1", programId: program.id, level: "master_1", phone: "620111103", paymentAmount: 0,
+  });
+  await domain.createStudent(db, agent, {
+    lastName: "ANNEE", firstName: "M2", programId: program.id, level: "master_2", phone: "620111104", paymentAmount: 0,
+  });
+  const after = await domain.dashboard(db, {});
+  assert.equal(after.cycles.bachelor1, (before.cycles.bachelor1 || 0) + 1);
+  assert.equal(after.cycles.bachelor2, (before.cycles.bachelor2 || 0) + 1);
+  assert.equal(after.cycles.master1, (before.cycles.master1 || 0) + 1);
+  assert.equal(after.cycles.master2, (before.cycles.master2 || 0) + 1);
+  // Le total Bachelor amalgamé ne doit plus être exposé comme seul chiffre « Bachelor 1 ».
+  assert.notEqual(after.cycles.bachelor1, after.cycles.bachelor);
+  const school = after.byProgram.find((row) => row.program === programName);
+  assert.ok(school);
+  assert.equal(school.bachelor1, (before.byProgram.find((row) => row.program === programName)?.bachelor1 || 0) + 1);
+  assert.equal(school.bachelor2, (before.byProgram.find((row) => row.program === programName)?.bachelor2 || 0) + 1);
+  assert.equal(school.master1, (before.byProgram.find((row) => row.program === programName)?.master1 || 0) + 1);
+  assert.equal(school.master2, (before.byProgram.find((row) => row.program === programName)?.master2 || 0) + 1);
+});
+
 test("costumes impayés : le montant attendu est le nombre de costumes × le prix, pas le nombre d'étudiants × le prix", async () => {
   await domain.updateSettings(db, agent, { costume_price: "800.000" });
   const program = await db.prepare("SELECT id FROM programs WHERE code = 'ABS'").get();
