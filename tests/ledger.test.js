@@ -943,6 +943,32 @@ test("tableau de bord : Bachelor 1/2 et Master 1/2 sont comptés exactement, san
   assert.equal(school.master2, (before.byProgram.find((row) => row.program === programName)?.master2 || 0) + 1);
 });
 
+test("tableau de bord : AFRICAIIM Tech compte CPI et MIAGE, pas Bachelor ni Master", async () => {
+  const tech = await db.prepare("SELECT id, name FROM programs WHERE code = 'TECH'").get();
+  const before = await domain.dashboard(db, {});
+  await domain.createStudent(db, agent, {
+    lastName: "TECHDASH", firstName: "CpiUn", programId: tech.id, level: "cpi_1", phone: "620111201", paymentAmount: 0,
+  });
+  await domain.createStudent(db, agent, {
+    lastName: "TECHDASH", firstName: "MiageDeux", programId: tech.id, level: "miage_2", phone: "620111202", paymentAmount: 0,
+  });
+  const after = await domain.dashboard(db, {});
+  assert.equal(after.cycles.cpi1, (before.cycles.cpi1 || 0) + 1);
+  assert.equal(after.cycles.miage2, (before.cycles.miage2 || 0) + 1);
+  assert.equal(after.cycles.cpi, (before.cycles.cpi || 0) + 1);
+  assert.equal(after.cycles.miage, (before.cycles.miage || 0) + 1);
+  assert.equal(after.cycles.bachelor, before.cycles.bachelor);
+  assert.equal(after.cycles.master, before.cycles.master);
+  assert.equal(after.cycles.tech, (before.cycles.tech || 0) + 2);
+  const school = after.byProgram.find((row) => row.program === tech.name);
+  assert.ok(school);
+  assert.equal(school.programCode, "TECH");
+  assert.equal(school.cpi1, (before.byProgram.find((row) => row.program === tech.name)?.cpi1 || 0) + 1);
+  assert.equal(school.miage2, (before.byProgram.find((row) => row.program === tech.name)?.miage2 || 0) + 1);
+  assert.equal(school.bachelor1, before.byProgram.find((row) => row.program === tech.name)?.bachelor1 || 0);
+  assert.equal(school.master1, before.byProgram.find((row) => row.program === tech.name)?.master1 || 0);
+});
+
 test("costumes impayés : le montant attendu est le nombre de costumes × le prix, pas le nombre d'étudiants × le prix", async () => {
   await domain.updateSettings(db, agent, { costume_price: "800.000" });
   const program = await db.prepare("SELECT id FROM programs WHERE code = 'ABS'").get();

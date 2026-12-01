@@ -594,22 +594,16 @@ export async function listStudents(db, filters, asOf = todayInConakry()) {
     .sort((a, b) => a.student.last_name.localeCompare(b.student.last_name, "fr") || a.student.first_name.localeCompare(b.student.first_name, "fr"));
 }
 
-/** CPI 1 et CPI 2 comptent avec le Bachelor. MIAGE reste à part. */
-function isPreparatoryBachelor(level) {
-  const code = String(level || "").toLowerCase();
-  return code === "cpi" || code === "cpi1" || code === "cpi2" || code.startsWith("cpi_");
-}
-
-/** Bachelor (y compris CPI), Master, ou MIAGE. */
+/** Bachelor, Master, ou Tech (CPI / MIAGE). */
 function studentCycle(level) {
   const code = String(level || "");
   if (code.startsWith("master")) return "master";
-  if (isPreparatoryBachelor(code)) return "bachelor";
-  if (TECH_LEVELS.has(code) || code === "tech") return "tech";
+  // CPI et MIAGE restent dans le cycle Tech — jamais amalgamés au Bachelor.
+  if (TECH_LEVELS.has(code) || code === "tech" || code.startsWith("cpi") || code.startsWith("miage")) return "tech";
   return "bachelor";
 }
 
-/** Année exacte pour le tableau de bord (pas de « Bachelor » / « Master » regroupés). */
+/** Année exacte pour le tableau de bord. */
 function levelYearKey(level) {
   const code = String(level || "").toLowerCase();
   if (code === "bachelor_1") return "bachelor1";
@@ -617,20 +611,38 @@ function levelYearKey(level) {
   if (code === "bachelor_3") return "bachelor3";
   if (code === "master_1") return "master1";
   if (code === "master_2") return "master2";
+  if (code === "cpi_1") return "cpi1";
+  if (code === "cpi_2") return "cpi2";
+  if (code === "miage_1") return "miage1";
+  if (code === "miage_2") return "miage2";
+  if (code === "miage_3") return "miage3";
   return null;
 }
 
 function emptyYearCounts() {
-  return { bachelor1: 0, bachelor2: 0, bachelor3: 0, master1: 0, master2: 0 };
+  return {
+    bachelor1: 0,
+    bachelor2: 0,
+    bachelor3: 0,
+    master1: 0,
+    master2: 0,
+    cpi1: 0,
+    cpi2: 0,
+    miage1: 0,
+    miage2: 0,
+    miage3: 0,
+  };
 }
 
-/** Effectifs : années exactes + totaux cycle (compat) + boursiers. */
+/** Effectifs : années exactes + totaux cycle + boursiers. */
 function cycleCounts(rows) {
   const counts = {
     ...emptyYearCounts(),
     bachelor: 0,
     master: 0,
     tech: 0,
+    cpi: 0,
+    miage: 0,
     scholars: 0,
   };
   for (const row of rows) {
@@ -640,6 +652,8 @@ function cycleCounts(rows) {
     if (year) counts[year] += 1;
     if (row.scholar) counts.scholars += 1;
   }
+  counts.cpi = counts.cpi1 + counts.cpi2;
+  counts.miage = counts.miage1 + counts.miage2 + counts.miage3;
   return counts;
 }
 
@@ -789,6 +803,7 @@ export async function dashboard(db, filters, asOf = todayInConakry()) {
     if (!byProgram.has(key)) {
       byProgram.set(key, {
         program: key,
+        programCode: row.student.program_code || "",
         paid: 0,
         reste: 0,
         due: 0,
@@ -796,19 +811,27 @@ export async function dashboard(db, filters, asOf = todayInConakry()) {
         ...emptyYearCounts(),
         bachelor: 0,
         master: 0,
+        tech: 0,
+        cpi: 0,
+        miage: 0,
         scholars: 0,
       });
     }
     const bucket = byProgram.get(key);
+    if (!bucket.programCode && row.student.program_code) bucket.programCode = row.student.program_code;
     bucket.paid += row.situation.paid;
     bucket.reste += row.situation.reste;
     bucket.due += row.situation.due;
     bucket.students += 1;
     const cycle = studentCycle(row.student.level);
-    if (cycle === "bachelor" || cycle === "master") bucket[cycle] += 1;
+    if (cycle === "bachelor" || cycle === "master" || cycle === "tech") bucket[cycle] += 1;
     const year = levelYearKey(row.student.level);
     if (year) bucket[year] += 1;
     if (row.scholar) bucket.scholars += 1;
+  }
+  for (const bucket of byProgram.values()) {
+    bucket.cpi = bucket.cpi1 + bucket.cpi2;
+    bucket.miage = bucket.miage1 + bucket.miage2 + bucket.miage3;
   }
 
   const byMethod = new Map();
@@ -882,14 +905,23 @@ export function countsOnlyDashboard(data) {
     cycles: data.cycles,
     byProgram: (data.byProgram || []).map((row) => ({
       program: row.program,
+      programCode: row.programCode || "",
       students: row.students,
       bachelor1: row.bachelor1 || 0,
       bachelor2: row.bachelor2 || 0,
       bachelor3: row.bachelor3 || 0,
       master1: row.master1 || 0,
       master2: row.master2 || 0,
+      cpi1: row.cpi1 || 0,
+      cpi2: row.cpi2 || 0,
+      miage1: row.miage1 || 0,
+      miage2: row.miage2 || 0,
+      miage3: row.miage3 || 0,
+      cpi: row.cpi || 0,
+      miage: row.miage || 0,
       bachelor: row.bachelor || 0,
       master: row.master || 0,
+      tech: row.tech || 0,
       scholars: row.scholars || 0,
     })),
     hideAmounts: true,
