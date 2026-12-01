@@ -963,7 +963,7 @@ test("tableau de bord : AFRICAIIM Tech compte CPI et MIAGE, pas Bachelor ni Mast
   const school = after.byProgram.find((row) => row.program === tech.name);
   assert.ok(school);
   assert.equal(school.programCode, "TECH");
-  assert.equal(school.cpi1, (before.byProgram.find((row) => row.program === tech.name)?.cpi1 || 0) + 1);
+  assert.equal(school.cpi, (before.byProgram.find((row) => row.program === tech.name)?.cpi || 0) + 1);
   assert.equal(school.miage2, (before.byProgram.find((row) => row.program === tech.name)?.miage2 || 0) + 1);
   assert.equal(school.bachelor1, before.byProgram.find((row) => row.program === tech.name)?.bachelor1 || 0);
   assert.equal(school.master1, before.byProgram.find((row) => row.program === tech.name)?.master1 || 0);

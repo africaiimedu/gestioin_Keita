@@ -1060,7 +1060,8 @@ function schoolCounts(data) {
 
 function schoolLevelSpans(item) {
   if (isTechSchool(item)) {
-    return `<span>CPI 1 <strong class="school-cpi1">${item.cpi1}</strong></span><span>CPI 2 <strong class="school-cpi2">${item.cpi2}</strong></span><span>MIAGE 1 <strong class="school-miage1">${item.miage1}</strong></span><span>MIAGE 2 <strong class="school-miage2">${item.miage2}</strong></span><span>MIAGE 3 <strong class="school-miage3">${item.miage3}</strong></span>`;
+    // Tech : un seul compteur CPI (cpi_1 + cpi_2), puis les années MIAGE.
+    return `<span>CPI <strong class="school-cpi">${item.cpi}</strong></span><span>MIAGE 1 <strong class="school-miage1">${item.miage1}</strong></span><span>MIAGE 2 <strong class="school-miage2">${item.miage2}</strong></span><span>MIAGE 3 <strong class="school-miage3">${item.miage3}</strong></span>`;
   }
   return `<span>Bachelor 1 <strong class="school-bachelor1">${item.bachelor1}</strong></span><span>Bachelor 2 <strong class="school-bachelor2">${item.bachelor2}</strong></span><span>Master 1 <strong class="school-master1">${item.master1}</strong></span><span>Master 2 <strong class="school-master2">${item.master2}</strong></span>`;
 }
@@ -1163,8 +1164,7 @@ function patchDashboard(root, data, control) {
     writeSchool(".school-bachelor2", item.bachelor2);
     writeSchool(".school-master1", item.master1);
     writeSchool(".school-master2", item.master2);
-    writeSchool(".school-cpi1", item.cpi1);
-    writeSchool(".school-cpi2", item.cpi2);
+    writeSchool(".school-cpi", item.cpi);
     writeSchool(".school-miage1", item.miage1);
     writeSchool(".school-miage2", item.miage2);
     writeSchool(".school-miage3", item.miage3);
