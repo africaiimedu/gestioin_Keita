@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from datetime import date, datetime, time, timedelta, timezone
@@ -30,12 +31,11 @@ ROLES_SCAN = frozenset({"admin", "securite", "scolarite", "professeur"})
 ROLES_RAPPORT = frozenset({"admin", "scolarite", "professeur"})
 ROLES_REGLAGES = frozenset({"admin", "scolarite"})
 
-# Trois pointages du jour : avant 8h35, 13h05 et 17h30 (heure de Conakry).
-# (libellé, ouverture, heure de référence pour le retard, limite de pointage)
-CRENEAUX_POINTAGE = (
-    ("Début des cours", time(7, 0), time(8, 0), time(8, 35)),
-    ("Retour de pause", time(12, 0), time(12, 45), time(13, 5)),
-    ("Sortie des classes", time(16, 30), time(17, 0), time(17, 30)),
+# Valeurs par défaut (modifiables dans Présences → Réglages).
+CRENEAUX_DEFAUT = (
+    {"nom": "Début des cours", "ouverture": "07:00", "reference": "08:00", "limite": "08:35"},
+    {"nom": "Retour de pause", "ouverture": "12:00", "reference": "12:45", "limite": "13:05"},
+    {"nom": "Sortie des classes", "ouverture": "16:30", "reference": "17:00", "limite": "17:30"},
 )
 
 _ID_LIEN = re.compile(r"/id/([A-Za-z0-9_\-]{16,120})", re.I)
@@ -84,10 +84,110 @@ def _utc(moment: datetime) -> datetime:
 def lire_reglages(db: Session) -> PresenceReglages:
     ligne = db.get(PresenceReglages, 1)
     if ligne is None:
-        ligne = PresenceReglages(id=1)
+        ligne = PresenceReglages(id=1, creneaux_json=json.dumps(list(CRENEAUX_DEFAUT), ensure_ascii=False))
         db.add(ligne)
         db.flush()
+    elif not (ligne.creneaux_json or "").strip():
+        ligne.creneaux_json = json.dumps(list(CRENEAUX_DEFAUT), ensure_ascii=False)
+        db.flush()
     return ligne
+
+
+def _parse_hhmm(valeur: str) -> time | None:
+    texte = str(valeur or "").strip()
+    if not texte:
+        return None
+    try:
+        parties = texte.split(":")
+        h, m = int(parties[0]), int(parties[1]) if len(parties) > 1 else 0
+        if 0 <= h <= 23 and 0 <= m <= 59:
+            return time(h, m)
+    except (TypeError, ValueError, IndexError):
+        return None
+    return None
+
+
+def creneaux_defaut() -> list[dict]:
+    return [dict(item) for item in CRENEAUX_DEFAUT]
+
+
+def lire_creneaux(reglages: PresenceReglages | None = None) -> list[dict]:
+    """Liste normalisée des créneaux : nom, ouverture, reference, limite (HH:MM)."""
+    brut = ""
+    if reglages is not None:
+        brut = str(getattr(reglages, "creneaux_json", "") or "").strip()
+    if not brut:
+        return creneaux_defaut()
+    try:
+        data = json.loads(brut)
+    except json.JSONDecodeError:
+        return creneaux_defaut()
+    if not isinstance(data, list) or not data:
+        return creneaux_defaut()
+    propres = []
+    for item in data[:8]:
+        if not isinstance(item, dict):
+            continue
+        nom = str(item.get("nom") or "").strip()[:80] or "Créneau"
+        ouverture = _parse_hhmm(item.get("ouverture"))
+        reference = _parse_hhmm(item.get("reference"))
+        limite = _parse_hhmm(item.get("limite"))
+        if not ouverture or not limite:
+            continue
+        if reference is None:
+            reference = ouverture
+        if limite < ouverture:
+            continue
+        propres.append({
+            "nom": nom,
+            "ouverture": ouverture.strftime("%H:%M"),
+            "reference": reference.strftime("%H:%M"),
+            "limite": limite.strftime("%H:%M"),
+        })
+    return propres or creneaux_defaut()
+
+
+def normaliser_creneaux(payload) -> str:
+    """Valide la liste envoyée par le formulaire et renvoie le JSON à stocker."""
+    if isinstance(payload, str):
+        try:
+            payload = json.loads(payload)
+        except json.JSONDecodeError as err:
+            raise ValueError("Créneaux invalides.") from err
+    if not isinstance(payload, list) or not payload:
+        raise ValueError("Ajoutez au moins un créneau de pointage.")
+    propres = []
+    for item in payload[:8]:
+        if not isinstance(item, dict):
+            continue
+        nom = str(item.get("nom") or "").strip()[:80] or "Créneau"
+        ouverture = _parse_hhmm(item.get("ouverture"))
+        reference = _parse_hhmm(item.get("reference"))
+        limite = _parse_hhmm(item.get("limite"))
+        if not ouverture or not limite:
+            raise ValueError(f"Horaires incomplets pour « {nom} ».")
+        if reference is None:
+            reference = ouverture
+        if limite < ouverture:
+            raise ValueError(f"Pour « {nom} », la limite doit être après l’ouverture.")
+        if not (ouverture <= reference <= limite):
+            raise ValueError(
+                f"Pour « {nom} », l’heure de référence (retard) doit être entre l’ouverture et la limite."
+            )
+        propres.append({
+            "nom": nom,
+            "ouverture": ouverture.strftime("%H:%M"),
+            "reference": reference.strftime("%H:%M"),
+            "limite": limite.strftime("%H:%M"),
+        })
+    if not propres:
+        raise ValueError("Ajoutez au moins un créneau de pointage.")
+    return json.dumps(propres, ensure_ascii=False)
+
+
+def libelle_creneaux(reglages: PresenceReglages | None = None) -> str:
+    items = lire_creneaux(reglages)
+    return ", ".join(f"{c['nom']} (avant {c['limite']})" for c in items)
 
 
 def peut_scanner(role: str) -> bool:
@@ -278,27 +378,43 @@ def _fenetre(seance: PresenceSeance, marge: int) -> tuple[datetime, datetime, da
     return debut - timedelta(minutes=marge), debut, fin
 
 
-def _creneau_pointage(moment: datetime, marge_avant: int = 0) -> dict | None:
-    """Retourne le créneau actif (matin / pause / soir) ou None si hors horaires."""
+def _creneau_pointage(
+    moment: datetime,
+    marge_avant: int = 0,
+    creneaux: list[dict] | None = None,
+) -> dict | None:
+    """Retourne le créneau actif ou None si hors horaires configurés."""
     local = _utc(moment).astimezone(FUSEAU)
     jour = local.date()
     marge = max(0, int(marge_avant or 0))
-    for nom, ouverture, reference, limite in CRENEAUX_POINTAGE:
+    for item in (creneaux or creneaux_defaut()):
+        ouverture = _parse_hhmm(item.get("ouverture"))
+        reference = _parse_hhmm(item.get("reference")) or ouverture
+        limite = _parse_hhmm(item.get("limite"))
+        if not ouverture or not limite:
+            continue
         debut = datetime.combine(jour, ouverture, tzinfo=FUSEAU) - timedelta(minutes=marge)
         ref = datetime.combine(jour, reference, tzinfo=FUSEAU)
         fin = datetime.combine(jour, limite, tzinfo=FUSEAU)
         if debut <= local <= fin:
-            return {"nom": nom, "ouvert": debut, "reference": ref, "ferme": fin}
+            return {
+                "nom": str(item.get("nom") or "Créneau"),
+                "ouvert": debut,
+                "reference": ref,
+                "ferme": fin,
+            }
     return None
 
 
-def _message_hors_creneau(moment: datetime) -> str:
+def _message_hors_creneau(moment: datetime, creneaux: list[dict] | None = None) -> str:
     local = _utc(moment).astimezone(FUSEAU)
-    limites = ", ".join(limite.strftime("%H:%M") for *_a, limite in CRENEAUX_POINTAGE)
+    items = creneaux or creneaux_defaut()
+    limites = ", ".join(c["limite"] for c in items)
+    noms = ", ".join(c["nom"] for c in items)
     return (
         f"Hors horaire de pointage ({local.strftime('%H:%M')}). "
-        f"Le scan doit être fait avant {limites} "
-        f"(début des cours, retour de pause, sortie des classes)."
+        f"Le scan doit être fait avant {limites}"
+        + (f" ({noms})." if noms else ".")
     )
 
 
@@ -385,9 +501,10 @@ def enregistrer_scan(
         db.commit()
         return _reponse(False, motif, "inactif", photo=f"/photo/{courante.jeton}", **fiche)
 
-    creneau = _creneau_pointage(moment, reglages.marge_avant_minutes)
+    creneaux = lire_creneaux(reglages)
+    creneau = _creneau_pointage(moment, reglages.marge_avant_minutes, creneaux)
     if creneau is None:
-        motif = _message_hors_creneau(moment)
+        motif = _message_hors_creneau(moment, creneaux)
         _poser(
             db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,

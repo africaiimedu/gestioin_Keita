@@ -88,6 +88,8 @@ class PresenceReglages(Base):
     campus_latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     campus_longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     campus_rayon_m: Mapped[int] = mapped_column(Integer, default=300)
+    # JSON : [{nom, ouverture, reference, limite}] heures HH:MM (Conakry)
+    creneaux_json: Mapped[str] = mapped_column(Text, default="")
 
 
 class PresenceVerrou(Base):

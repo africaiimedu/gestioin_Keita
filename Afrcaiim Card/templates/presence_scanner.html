@@ -9,7 +9,7 @@
   data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}"
   data-debug="{{ 1 if request.query_params.get('debug') == '1' else 0 }}">
   <h1>Présences</h1>
-  <p class="intro">Pointage avant <strong>8h35</strong>, <strong>13h05</strong> et <strong>17h30</strong> (début des cours, retour de pause, sortie des classes).</p>
+  <p class="intro">Horaires de pointage : {{ horaires_pointage }}.</p>
 
   <div class="panneau presence-scan presence-scan-seul">
     <h2>Scanner</h2>

@@ -133,6 +133,9 @@ def _colonnes_presence() -> None:
         ):
             connexion.execute(text(f"ALTER TABLE presence_scans ADD COLUMN IF NOT EXISTS {colonne} {type_sql}"))
         connexion.execute(text("CREATE INDEX IF NOT EXISTS ix_presence_scans_matricule ON presence_scans (matricule)"))
+        connexion.execute(text(
+            "ALTER TABLE presence_reglages ADD COLUMN IF NOT EXISTS creneaux_json TEXT NOT NULL DEFAULT ''"
+        ))
 
 
 def _assurer_cantine_exemple(db) -> None:

@@ -22,7 +22,10 @@ from app.presence.service import (
     enregistrer_scan,
     heure_locale,
     jour_locale,
+    libelle_creneaux,
+    lire_creneaux,
     lire_reglages,
+    normaliser_creneaux,
     peut_scanner,
     synchroniser,
 )
@@ -61,6 +64,7 @@ def page_scanner(request: Request, db: Session = Depends(get_db)):
         "presence_scanner.html",
         user=agent,
         reglages=reglages,
+        horaires_pointage=libelle_creneaux(reglages),
     )
 
 
@@ -125,7 +129,14 @@ def page_reglages(request: Request, db: Session = Depends(get_db)):
         raise Redirection("/login")
     if agent.role not in ROLES_REGLAGES:
         raise Redirection("/presences")
-    return render(request, "presence_reglages.html", user=agent, reglages=lire_reglages(db))
+    reglages = lire_reglages(db)
+    return render(
+        request,
+        "presence_reglages.html",
+        user=agent,
+        reglages=reglages,
+        creneaux=lire_creneaux(reglages),
+    )
 
 
 @router.get("/presences/moi")
@@ -233,6 +244,10 @@ async def api_reglages(request: Request, db: Session = Depends(get_db)):
     if not csrf_valide(request, str(corps.get("csrf") or "")):
         return JSONResponse({"ok": False, "message": "Formulaire expiré.", "code": "csrf"}, status_code=400)
     reglages = lire_reglages(db)
+    try:
+        reglages.creneaux_json = normaliser_creneaux(corps.get("creneaux"))
+    except ValueError as err:
+        return JSONResponse({"ok": False, "message": str(err)}, status_code=400)
     reglages.delai_minutes = max(1, min(240, int(corps.get("delai_minutes") or 60)))
     reglages.marge_avant_minutes = max(0, min(60, int(corps.get("marge_avant_minutes") or 15)))
     reglages.retard_minutes = max(0, min(60, int(corps.get("retard_minutes") or 10)))
@@ -244,7 +259,7 @@ async def api_reglages(request: Request, db: Session = Depends(get_db)):
         reglages.campus_longitude = float(corps["campus_longitude"])
     reglages.campus_rayon_m = max(20, min(5000, int(corps.get("campus_rayon_m") or 300)))
     db.commit()
-    return {"ok": True}
+    return {"ok": True, "creneaux": lire_creneaux(reglages)}
 
 
 @router.get("/presences/rapports.pdf")

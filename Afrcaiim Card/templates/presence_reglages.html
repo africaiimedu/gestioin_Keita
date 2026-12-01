@@ -1,23 +1,33 @@
 {% extends "base.html" %}
 {% block titre %}Réglages présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=1">
+<link rel="stylesheet" href="/static/presence.css?v=14">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence">
   <h1>Réglages des présences</h1>
-  <p class="intro">Horaires de pointage fixes : avant <strong>8h35</strong> (début des cours), <strong>13h05</strong> (retour de pause) et <strong>17h30</strong> (sortie des classes). Le délai anti-doublon, la marge d’ouverture et la zone du campus se règlent ici.</p>
+  <p class="intro">Fixez les créneaux de pointage (ils peuvent changer). Hors de ces plages, le scan est refusé.</p>
+
   <form id="form-reglages" class="panneau grille-form" data-csrf="{{ csrf }}">
+    <div class="presence-creneaux" style="grid-column: 1 / -1;">
+      <h2 style="margin:0 0 0.5rem;font-size:1.05rem;color:#004c22;">Créneaux de pointage</h2>
+      <p class="aide" style="margin:0 0 0.65rem;">Pour chaque créneau : ouverture, heure de référence (début du retard), limite (dernier scan accepté).</p>
+      <div id="liste-creneaux"></div>
+      <p class="actions" style="margin:0.55rem 0 0;">
+        <button type="button" class="bouton bouton-secondaire" id="ajouter-creneau">+ Ajouter un créneau</button>
+      </p>
+    </div>
+
     <label>Délai anti-doublon (minutes)
       <input name="delai_minutes" type="number" min="1" max="240" value="{{ reglages.delai_minutes }}">
     </label>
-    <label>Marge avant le début du cours (minutes)
+    <label>Marge avant l’ouverture (minutes)
       <input name="marge_avant_minutes" type="number" min="0" max="60" value="{{ reglages.marge_avant_minutes }}">
     </label>
-    <label>Tolérance de retard (minutes)
+    <label>Tolérance de retard (minutes après la référence)
       <input name="retard_minutes" type="number" min="0" max="60" value="{{ reglages.retard_minutes }}">
     </label>
-    <label>Seuil d'alerte du taux de présence (%) — alerte si présence &lt; ce seuil (donc si absence trop élevée)
+    <label>Seuil d’alerte du taux de présence (%) — alerte si présence &lt; ce seuil
       <input name="seuil_taux" type="number" min="1" max="100" value="{{ reglages.seuil_taux }}">
     </label>
     <label class="case">
@@ -39,12 +49,53 @@
   <p class="actions"><a class="bouton bouton-secondaire" href="/presences/scanner">Retour au scanner</a></p>
 </section>
 <script>
+  const initiaux = {{ creneaux|tojson }};
+  const liste = document.getElementById("liste-creneaux");
+
+  function ligne(data = {}) {
+    const wrap = document.createElement("div");
+    wrap.className = "presence-creneau-ligne";
+    wrap.style.cssText = "display:grid;grid-template-columns:1.4fr repeat(3,minmax(0,1fr)) auto;gap:0.45rem;align-items:end;margin:0 0 0.55rem;padding:0.55rem;border:1px solid #d7e3db;border-radius:10px;background:#fff;";
+    wrap.innerHTML = `
+      <label>Nom<input name="c_nom" value="${(data.nom || "").replace(/"/g, "&quot;")}" maxlength="80" required></label>
+      <label>Ouverture<input name="c_ouverture" type="time" value="${data.ouverture || "07:00"}" required></label>
+      <label>Référence<input name="c_reference" type="time" value="${data.reference || data.ouverture || "08:00"}" required></label>
+      <label>Limite<input name="c_limite" type="time" value="${data.limite || "08:35"}" required></label>
+      <button type="button" class="bouton bouton-secondaire" data-retirer title="Retirer">✕</button>
+    `;
+    wrap.querySelector("[data-retirer]").addEventListener("click", () => {
+      if (liste.children.length <= 1) return;
+      wrap.remove();
+    });
+    return wrap;
+  }
+
+  function remplir(items) {
+    liste.innerHTML = "";
+    (items && items.length ? items : [{ nom: "Créneau", ouverture: "07:00", reference: "08:00", limite: "08:35" }])
+      .forEach((item) => liste.appendChild(ligne(item)));
+  }
+
+  document.getElementById("ajouter-creneau").addEventListener("click", () => {
+    if (liste.children.length >= 8) return;
+    liste.appendChild(ligne({ nom: "Nouveau créneau", ouverture: "16:30", reference: "17:00", limite: "17:30" }));
+  });
+
+  remplir(initiaux);
+
   document.getElementById("form-reglages").addEventListener("submit", async (ev) => {
     ev.preventDefault();
     const form = ev.target;
     const box = document.getElementById("reglages-msg");
+    const creneaux = [...liste.querySelectorAll(".presence-creneau-ligne")].map((row) => ({
+      nom: row.querySelector("[name=c_nom]").value.trim(),
+      ouverture: row.querySelector("[name=c_ouverture]").value,
+      reference: row.querySelector("[name=c_reference]").value,
+      limite: row.querySelector("[name=c_limite]").value,
+    }));
     const corps = {
       csrf: form.dataset.csrf,
+      creneaux,
       delai_minutes: form.delai_minutes.value,
       marge_avant_minutes: form.marge_avant_minutes.value,
       retard_minutes: form.retard_minutes.value,
@@ -64,6 +115,7 @@
     box.hidden = false;
     box.textContent = data.ok ? "Réglages enregistrés." : (data.message || "Échec");
     box.className = data.ok ? "flash flash-ok" : "error";
+    if (data.ok && data.creneaux) remplir(data.creneaux);
   });
 </script>
 {% endblock %}

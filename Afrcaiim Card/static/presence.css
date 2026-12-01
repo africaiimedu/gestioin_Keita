@@ -250,6 +250,21 @@
   font-size: 0.85rem;
 }
 
+.presence-creneau-ligne {
+  display: grid;
+  grid-template-columns: 1.4fr repeat(3, minmax(0, 1fr)) auto;
+  gap: 0.45rem;
+  align-items: end;
+}
+@media (max-width: 760px) {
+  .presence-creneau-ligne {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .presence-creneau-ligne label:first-child,
+  .presence-creneau-ligne [data-retirer] {
+    grid-column: 1 / -1;
+  }
+}
 .presence-heures {
   display: grid;
   grid-template-columns: 1fr 1fr;
