@@ -2,9 +2,9 @@
   const racine = document.getElementById("presence-app");
   if (!racine) return;
 
-  const PREFIX = (location.pathname.indexOf("/portail/cartes/") === 0 || location.pathname === "/portail/cartes")
-    ? "/portail/cartes"
-    : "";
+  // Ne pas écrire le littéral "/portail/cartes" : le proxy pourrait le doubler.
+  const sousPortail = /^\/portail\/cartes(?:\/|$)/.test(location.pathname);
+  const PREFIX = sousPortail ? ["", "portail", "cartes"].join("/") : "";
   const csrf = racine.dataset.csrf || "";
   const geoloc = racine.dataset.geoloc === "1";
   const debugMode = racine.dataset.debug === "1" || /[?&]debug=1(?:&|$)/.test(location.search);
@@ -152,7 +152,9 @@
     if (data.photo) {
       photoEl.hidden = false;
       photoEl.src = data.photo.startsWith("http") || data.photo.startsWith("/")
-        ? (data.photo.startsWith("/portail/") || data.photo.startsWith("http") ? data.photo : `${PREFIX}${data.photo}`)
+        ? (data.photo.startsWith("http") || data.photo.startsWith(PREFIX + "/") || (PREFIX && data.photo.startsWith("/portail/"))
+          ? data.photo
+          : `${PREFIX}${data.photo}`)
         : data.photo;
     } else {
       photoEl.hidden = true;

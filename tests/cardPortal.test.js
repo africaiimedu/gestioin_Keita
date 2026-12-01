@@ -114,3 +114,15 @@ test("la réécriture du portail ne casse pas le JavaScript de la cuisine", () =
   assert.equal(out.includes('p[2] + "/" + p[1] + "/" + p[0]'), true);
   assert.equal(out.includes('replace(/"/g, "&quot;")'), true);
 });
+
+test("la réécriture ne double pas le préfixe /portail/cartes (scan présences)", () => {
+  const source = `
+    const PREFIX = location.pathname === "/portail/cartes" ? "/portail/cartes" : "";
+    fetch(PREFIX + "/presences/api/scan");
+    const ok = data.photo.startsWith("/portail/");
+  `;
+  const out = rewriteText(source);
+  assert.equal(out.includes("/portail/cartes/portail/cartes"), false);
+  assert.match(out, /pathname === "\/portail\/cartes"/);
+  assert.match(out, /\? "\/portail\/cartes"/);
+});

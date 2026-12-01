@@ -28,8 +28,9 @@ function rewriteLocation(value) {
 }
 
 export function rewriteText(text) {
+  // Exclure aussi « /portail/cartes » sans slash final (sinon PREFIX JS devient /portail/cartes/portail/cartes).
   return text.replace(
-    /(["'`])\/(?!portail\/cartes\/|static\/|fonts\/|theme\.css)(?=[A-Za-z]{2,})/g,
+    /(["'`])\/(?!portail\/cartes(?:\/|"|'|`|\?|#|$)|static\/|fonts\/|theme\.css)(?=[A-Za-z]{2,})/g,
     "$1/portail/cartes/",
   );
 }
@@ -151,6 +152,7 @@ async function forward(req, res, targetPath, rewrite, body = null) {
       /\.min\.js$/i.test(cheminJs)
       || /\/jsqr(\.min)?\.js$/i.test(cheminJs)
       || /\/qr-scanner/i.test(cheminJs)
+      || /\/presence\.js$/i.test(cheminJs)
     );
     const textual = rewrite && !libVendue && (/text\/html|javascript|ecmascript/.test(type) || cheminJs.endsWith(".js"));
     const headersOut = { ...upstream.headers };
