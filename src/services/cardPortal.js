@@ -70,27 +70,40 @@ function replaceCookie(header, pair) {
 function portalRole(user) {
   const cards = can(user, "cards.manage");
   const kitchen = can(user, "kitchen.manage");
+  const presence = can(user, "cards.presence");
   if (cards && kitchen) return "admin";
-  if (kitchen) return "cuisiniere";
+  if (kitchen && !cards && !presence) return "cuisiniere";
   if (cards) return "scolarite";
+  // Présences seules : rôle scolarité côté cartes (scan + rapports).
+  if (presence) return "scolarite";
+  if (kitchen) return "cuisiniere";
   return "";
 }
 
 function portalHome(user) {
-  if (can(user, "kitchen.manage") && !can(user, "cards.manage")) return "/cantine";
+  if (can(user, "kitchen.manage") && !can(user, "cards.manage") && !can(user, "cards.presence")) return "/cantine";
   if (can(user, "cards.manage")) return "/admin/etudiants";
+  if (can(user, "cards.presence")) return "/presences/scanner";
+  if (can(user, "kitchen.manage")) return "/cantine";
   return "/espace";
 }
 
 function portalAllowed(user, tail) {
   if (tail.startsWith("/id/") || tail.startsWith("/verif") || tail.startsWith("/photo")) return true;
   if (!user) return false;
-  if (tail === "/" || tail === "") return can(user, "cards.manage") || can(user, "kitchen.manage");
+  if (tail === "/" || tail === "") {
+    return can(user, "cards.manage") || can(user, "kitchen.manage") || can(user, "cards.presence");
+  }
   if (tail.startsWith("/m/") || tail === "/menu" || tail.startsWith("/menu/") || tail.startsWith("/messages")) return true;
   if (tail.startsWith("/cantine")) return can(user, "kitchen.manage");
-  if (tail.startsWith("/presences") || tail.startsWith("/securite")) return can(user, "cards.manage");
-  if (tail.startsWith("/scan")) return can(user, "kitchen.manage") || can(user, "cards.manage");
-  if (tail.startsWith("/login")) return can(user, "cards.manage") || can(user, "kitchen.manage");
+  if (tail.startsWith("/presences")) return can(user, "cards.presence");
+  if (tail.startsWith("/securite")) return can(user, "cards.manage") || can(user, "cards.presence");
+  if (tail.startsWith("/scan")) {
+    return can(user, "kitchen.manage") || can(user, "cards.manage") || can(user, "cards.presence");
+  }
+  if (tail.startsWith("/login")) {
+    return can(user, "cards.manage") || can(user, "kitchen.manage") || can(user, "cards.presence");
+  }
   return can(user, "cards.manage");
 }
 

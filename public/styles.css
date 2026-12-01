@@ -475,6 +475,7 @@ main { padding: 28px 32px 56px; min-width: 0; flex: 1; min-height: 0; overflow: 
 .acc-pill.finance { background: #e6f4ec; color: #0c3d2e; }
 .acc-pill.counts { background: #eef3ff; color: #1c3d7a; }
 .acc-pill.cards { background: #fbf0d6; color: #0c3d2e; }
+.acc-pill.presence { background: #e8f2ec; color: #004c22; }
 .acc-pill.kitchen { background: #fff; color: #0c3d2e; border: 1px solid #0c3d2e; }
 .acc-pill.all { background: linear-gradient(90deg, #128a45, #0c3d2e); color: #fff; }
 .acc-pill.none { background: #f4f6f5; color: #3d6b52; }
@@ -531,6 +532,7 @@ dialog.sheet:focus, dialog.sheet:focus-visible { outline: none; }
 .acc-tile.finance { border-left-color: #128a45; }
 .acc-tile.counts { border-left-color: #3d6bb3; }
 .acc-tile.cards { border-left-color: #e2a31a; }
+.acc-tile.presence { border-left-color: #004c22; }
 .acc-tile.kitchen { border-left-color: #0c3d2e; }
 .acc-tile.gold { border-left-color: #e2a31a; background: #fffaf0; margin-top: 12px; }
 .acc-tile-row { display: flex; align-items: center; gap: 14px; margin: 0 !important; cursor: pointer; }

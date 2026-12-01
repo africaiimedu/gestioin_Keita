@@ -6,7 +6,7 @@ const PERMISSIONS = {
     "dashboard.read", "student.read", "student.write", "student.status",
     "payment.create", "payment.cancel", "receipt.read", "report.read",
     "reminder.create", "import.run", "audit.read",     "fee.write", "settings.write",
-    "user.write", "cards.manage", "kitchen.manage", "expense.write",
+    "user.write", "cards.manage", "cards.presence", "kitchen.manage", "expense.write",
   ],
   gestionnaire: [
     "dashboard.read", "student.read", "student.write", "payment.create",
@@ -32,6 +32,7 @@ export const RIGHTS = [
   ["settings.write", "Modifier les réglages"],
   ["user.write", "Gérer les comptes"],
   ["cards.manage", "Gestion des cartes"],
+  ["cards.presence", "Présences"],
   ["kitchen.manage", "Cuisine"],
 ];
 
@@ -63,7 +64,10 @@ export function rightsOf(userOrRole) {
 
 export function can(userOrRole, action) {
   const list = rightsOf(userOrRole);
-  return list.includes("*") || list.includes(action);
+  if (list.includes("*") || list.includes(action)) return true;
+  // La gestion des cartes inclut déjà le module Présences.
+  if (action === "cards.presence" && list.includes("cards.manage")) return true;
+  return false;
 }
 
 export function canSeeDashboard(userOrRole) {

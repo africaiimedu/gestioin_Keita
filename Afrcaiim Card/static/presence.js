@@ -8,10 +8,6 @@
   const csrf = racine.dataset.csrf || "";
   const geoloc = racine.dataset.geoloc === "1";
   const debugMode = racine.dataset.debug === "1" || /[?&]debug=1(?:&|$)/.test(location.search);
-  const codeEl = document.getElementById("presence-code");
-  const formScan = document.getElementById("presence-manuel-scan");
-  const formMatricule = document.getElementById("presence-matricule-scan");
-  const photoInput = document.getElementById("presence-photo-input");
   const resultat = document.getElementById("presence-resultat");
   const etatEl = document.getElementById("presence-etat");
   const nomEl = document.getElementById("presence-nom");
@@ -582,32 +578,6 @@
     changerCamera();
   });
   video.addEventListener("click", focuser);
-
-  formScan?.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const code = codeEl.value.trim();
-    if (!code || envoi) return;
-    envoi = true;
-    await envoyer(code);
-    codeEl.value = "";
-    envoi = false;
-  });
-
-  formMatricule?.addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const mat = document.getElementById("presence-matricule")?.value.trim();
-    if (!mat || envoi) return;
-    envoi = true;
-    await envoyer(mat, { matricule: true, raison: "Saisie manuelle scanner" });
-    document.getElementById("presence-matricule").value = "";
-    envoi = false;
-  });
-
-  photoInput?.addEventListener("change", async () => {
-    const fichier = photoInput.files?.[0];
-    photoInput.value = "";
-    await decoderPhoto(fichier);
-  });
 
   document.addEventListener("visibilitychange", async () => {
     if (document.hidden) {

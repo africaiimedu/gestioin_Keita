@@ -138,7 +138,9 @@ async function api(url, options = {}) {
 
 function allowed(code) {
   const rights = state.user?.rights || [];
-  return rights.includes("*") || rights.includes(code);
+  if (rights.includes("*") || rights.includes(code)) return true;
+  if (code === "cards.presence" && rights.includes("cards.manage")) return true;
+  return false;
 }
 
 function carteGroups() {
@@ -213,6 +215,7 @@ function staffHome() {
   if (nav().length) return { suite: "finances", screen: nav()[0][0] };
   if (allowed("expense.write")) return { suite: "finances", screen: "depenses" };
   if (allowed("cards.manage")) return { suite: "cartes", carte: "etudiants", cartePath: findCarte("etudiants").path };
+  if (allowed("cards.presence")) return { suite: "cartes", carte: "presences", cartePath: findCarte("presences").path };
   if (allowed("kitchen.manage")) return { suite: "cartes", carte: "cantine", cartePath: findCarte("cantine").path };
   return { suite: "finances", screen: "comptes" };
 }
@@ -224,9 +227,11 @@ function openHome() {
 function placeAllowed() {
   if (state.suite === "cartes") {
     const kitchen = ["cantine", "gestion", "menu", "commandes", "recus", "abonnes", "rapport"].includes(state.carte);
-    const presence = ["presences", "presences-rapports", "controle"].includes(state.carte);
+    const presence = ["presences", "presences-rapports"].includes(state.carte);
+    const controle = state.carte === "controle";
     if (kitchen) return allowed("kitchen.manage");
-    if (presence) return allowed("cards.manage");
+    if (presence) return allowed("cards.presence");
+    if (controle) return allowed("cards.manage") || allowed("cards.presence");
     return allowed("cards.manage");
   }
   if (state.screen === "tableau") return allowed("dashboard.read") || allowed("dashboard.counts");
@@ -498,7 +503,10 @@ function loginHtml() {
 }
 
 function financeOnly() {
-  return (nav().length > 0 || allowed("expense.write")) && !allowed("cards.manage") && !allowed("kitchen.manage");
+  return (nav().length > 0 || allowed("expense.write"))
+    && !allowed("cards.manage")
+    && !allowed("cards.presence")
+    && !allowed("kitchen.manage");
 }
 
 function expensesButton(current) {
@@ -527,10 +535,10 @@ function shell() {
   const onlyFinance = financeOnly();
   const cartes = allowed("cards.manage") ? carteGroups()[0][1].map(([id, name]) => [id, name]) : [];
   const cuisine = allowed("kitchen.manage") ? carteGroups()[1][1].map(([id, name]) => [id, name]) : [];
-  const liens = allowed("cards.manage")
+  const liens = (allowed("cards.manage") || allowed("cards.presence"))
     ? carteGroups()[2][1].filter(([id]) => id === "controle").map(([id, name]) => [id, name])
     : [];
-  const presences = allowed("cards.manage")
+  const presences = allowed("cards.presence")
     ? carteGroups()[2][1].filter(([id]) => id === "presences" || id === "presences-rapports")
     : [];
   const menu = onlyFinance
@@ -3250,12 +3258,13 @@ function accountAreas(account) {
   if (rights.some((code) => FINANCE_RIGHTS.includes(code))) areas.push("finance");
   if (rights.includes("dashboard.counts")) areas.push("counts");
   if (rights.includes("cards.manage")) areas.push("cards");
+  if (rights.includes("cards.presence") && !rights.includes("cards.manage")) areas.push("presence");
   if (rights.includes("kitchen.manage")) areas.push("kitchen");
   return areas;
 }
 
 function areaPills(account) {
-  const names = { all: "Tous les droits", finance: "Finances", counts: "Admin 2", cards: "Cartes", kitchen: "Cuisine" };
+  const names = { all: "Tous les droits", finance: "Finances", counts: "Admin 2", cards: "Cartes", presence: "Présences", kitchen: "Cuisine" };
   const areas = accountAreas(account);
   if (!areas.length) return `<span class="acc-pill none">Aucun accès</span>`;
   return areas.map((area) => `<span class="acc-pill ${area}">${names[area]}</span>`).join("");
@@ -3416,7 +3425,7 @@ function openAccountDialog(screen, data, account, creator) {
   const labels = new Map(data.rights.map((right) => [right.code, right.label]));
   const financeList = FINANCE_RIGHTS.filter((code) => labels.has(code));
   const otherList = data.rights.map((right) => right.code)
-    .filter((code) => !FINANCE_RIGHTS.includes(code) && !["cards.manage", "kitchen.manage", "import.run", "dashboard.counts"].includes(code));
+    .filter((code) => !FINANCE_RIGHTS.includes(code) && !["cards.manage", "cards.presence", "kitchen.manage", "import.run", "dashboard.counts"].includes(code));
   const check = (code) => `<label class="acc-check"><input type="checkbox" name="right" value="${esc(code)}" ${has(code) ? "checked" : ""}><span>${esc(labels.get(code) || code)}</span></label>`;
   const switchTile = (code, title, text, tone) => `<label class="acc-tile ${tone}">
       <span class="acc-tile-text"><strong>${title}</strong><small>${text}</small></span>
@@ -3458,6 +3467,7 @@ function openAccountDialog(screen, data, account, creator) {
           </div>
           ${switchTile("dashboard.counts", "Admin 2", "Tableau de bord : effectifs par école et par classe, sans aucun montant.", "counts")}
           ${switchTile("cards.manage", "Gestion des cartes", "Étudiants, atelier, impression, import et contrôle.", "cards")}
+          ${switchTile("cards.presence", "Présences", "Scanner les badges et consulter les rapports de présence.", "presence")}
           ${switchTile("kitchen.manage", "Cuisine", "Cantine, menus, commandes, reçus, abonnés et rapport.", "kitchen")}
           ${otherList.length ? `<div class="acc-tile other"><span class="acc-tile-text"><strong>Autres autorisations</strong></span><div class="acc-checks">${otherList.map(check).join("")}</div></div>` : ""}
         </div>
@@ -3529,7 +3539,7 @@ function openAccountDialog(screen, data, account, creator) {
     }
     const rights = [...form.querySelectorAll("input[name=right]:checked")].map((input) => input.value);
     const superAdmin = Boolean(superBox?.checked);
-    if (!superAdmin && !rights.length) return fail("Activez au moins une partie : Finances, Admin 2, Gestion des cartes ou Cuisine.");
+    if (!superAdmin && !rights.length) return fail("Activez au moins une partie : Finances, Admin 2, Cartes, Présences ou Cuisine.");
     const body = { fullName: form.fullName.value.trim(), email: form.email.value.trim(), superAdmin, rights, password };
     const submit = form.querySelector("[type=submit]");
     submit.disabled = true;

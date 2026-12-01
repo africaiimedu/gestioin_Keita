@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=12">
+<link rel="stylesheet" href="/static/presence.css?v=13">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence presence-mobile" id="presence-app"
@@ -35,24 +35,7 @@
       </div>
     </div>
 
-    <div class="presence-secours">
-      <p class="presence-secours-titre">Secours</p>
-      <form id="presence-manuel-scan" class="filtres">
-        <input name="code" id="presence-code" placeholder="Lien /id/… ou jeton" maxlength="400" autocomplete="off">
-        <button type="submit">Pointer</button>
-      </form>
-      <form id="presence-matricule-scan" class="filtres">
-        <input name="matricule" id="presence-matricule" placeholder="Matricule étudiant" maxlength="40" autocomplete="off">
-        <button type="submit">Pointer</button>
-      </form>
-      <div class="presence-secours-actions">
-        <label class="presence-photo-btn bouton bouton-secondaire">
-          Photo du badge
-          <input type="file" id="presence-photo-input" accept="image/*" capture="environment" hidden>
-        </label>
-      </div>
-      <p class="presence-file" id="presence-file" hidden></p>
-    </div>
+    <p class="presence-file" id="presence-file" hidden></p>
   </div>
 
   <pre class="presence-debug" id="presence-debug" hidden></pre>
@@ -67,5 +50,5 @@
 </section>
 <script src="/static/qr-scanner.umd.min.js"></script>
 <script src="/static/jsqr.min.js?v=2"></script>
-<script src="/static/presence.js?v=12" defer></script>
+<script src="/static/presence.js?v=13" defer></script>
 {% endblock %}
