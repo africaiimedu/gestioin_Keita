@@ -109,7 +109,11 @@ async def rediriger(_request, exc: Redirection):
 
 
 @app.exception_handler(404)
-async def page_absente(_request, _exc):
+async def page_absente(request, _exc):
+    chemin = request.url.path or ""
+    if "/api/" in chemin or chemin.endswith(".json"):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({"ok": False, "message": "Ressource introuvable.", "code": "absent"}, status_code=404)
     return HTMLResponse(_PAGE_404, status_code=404)
 
 

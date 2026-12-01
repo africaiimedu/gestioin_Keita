@@ -89,6 +89,18 @@ function portalHome(user) {
   return "/espace";
 }
 
+/** admin côté cartes couvre scolarite/securite ; évite de régénérer le CSRF à chaque requête. */
+function rolePortailCompatible(have, want) {
+  if (!have || !want) return false;
+  if (have === want) return true;
+  if (have === "admin") return true;
+  return false;
+}
+
+function isCardApiPath(pathOnly) {
+  return /\/api\//.test(pathOnly) || /\.json$/i.test(pathOnly);
+}
+
 function portalAllowed(user, tail) {
   if (tail.startsWith("/id/") || tail.startsWith("/verif") || tail.startsWith("/photo")) return true;
   if (!user) return false;
@@ -97,7 +109,8 @@ function portalAllowed(user, tail) {
   }
   if (tail.startsWith("/m/") || tail === "/menu" || tail.startsWith("/menu/") || tail.startsWith("/messages")) return true;
   if (tail.startsWith("/cantine")) return can(user, "kitchen.manage");
-  if (tail.startsWith("/presences")) return can(user, "cards.presence");
+  // Explicite : manage implique déjà presence via can(), mais on garde les deux pour les vieux déploiements.
+  if (tail.startsWith("/presences")) return can(user, "cards.presence") || can(user, "cards.manage");
   if (tail.startsWith("/securite")) return can(user, "cards.manage") || can(user, "cards.presence");
   if (tail.startsWith("/scan")) {
     return can(user, "kitchen.manage") || can(user, "cards.manage") || can(user, "cards.presence");
@@ -114,7 +127,7 @@ async function ensureCardSession(req, user) {
   const current = cookiePair(req.headers.cookie, "africard");
   if (current) {
     const state = await cardRequest("/api/portail/session", { cookie: current });
-    if (state.status === 200 && state.body?.role === wanted) return;
+    if (state.status === 200 && rolePortailCompatible(state.body?.role, wanted)) return;
   }
   const opened = await cardRequest("/api/portail", {
     method: "POST",
@@ -125,7 +138,16 @@ async function ensureCardSession(req, user) {
   req.portalCookie = opened.cookie;
 }
 
-function unavailable(_req, res) {
+function unavailable(req, res) {
+  const pathOnly = String(req.path || req.url || "").split("?")[0];
+  if (isCardApiPath(pathOnly) || req.method === "POST") {
+    res.status(503).json({
+      ok: false,
+      message: "L'application des cartes démarre ou ne répond pas. Réessayez dans quelques secondes.",
+      code: "indisponible",
+    });
+    return;
+  }
   res.status(503).type("html").send(`<!doctype html><meta charset="utf-8"><title>Cartes</title>
     <p style="font-family:Georgia,serif;color:#0c3d2e;padding:28px 24px;line-height:1.5">L'application des cartes démarre ou ne répond pas. Rechargez cette page dans quelques secondes.</p>`);
 }
@@ -288,6 +310,11 @@ export function attachCardPortal(app, resolveUser = () => null, { renameMatricul
       return;
     }
     if (user && !portalAllowed(user, pathOnly)) {
+      // Les appels scan/API attendent du JSON : une redirection HTML donne « Réponse serveur invalide ».
+      if (isCardApiPath(pathOnly) || (req.method !== "GET" && req.method !== "HEAD" && pathOnly.startsWith("/presences"))) {
+        res.status(403).json({ ok: false, message: "Accès refusé.", code: "role" });
+        return;
+      }
       res.redirect(302, PREFIX + portalHome(user));
       return;
     }

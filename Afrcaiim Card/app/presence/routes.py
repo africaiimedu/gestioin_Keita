@@ -179,18 +179,25 @@ async def api_scan(request: Request, db: Session = Depends(get_db)):
     corps = await _lire_json(request)
     if not csrf_valide(request, str(corps.get("csrf") or "")):
         return JSONResponse({"ok": False, "message": "Formulaire expiré. Rechargez la page.", "code": "csrf"}, status_code=400)
-    resultat = enregistrer_scan(
-        db,
-        agent=agent,
-        saisie=str(corps.get("code") or ""),
-        seance_id=None,
-        appareil=str(corps.get("appareil") or request.headers.get("user-agent", ""))[:80],
-        ip=request.client.host if request.client else "",
-        latitude=_flottant(corps.get("latitude")),
-        longitude=_flottant(corps.get("longitude")),
-        hors_ligne=False,
-        type_scan=str(corps.get("type") or "entree"),
-    )
+    try:
+        resultat = enregistrer_scan(
+            db,
+            agent=agent,
+            saisie=str(corps.get("code") or ""),
+            seance_id=None,
+            appareil=str(corps.get("appareil") or request.headers.get("user-agent", ""))[:80],
+            ip=request.client.host if request.client else "",
+            latitude=_flottant(corps.get("latitude")),
+            longitude=_flottant(corps.get("longitude")),
+            hors_ligne=False,
+            type_scan=str(corps.get("type") or "entree"),
+        )
+    except Exception:
+        db.rollback()
+        return JSONResponse(
+            {"ok": False, "message": "Erreur interne lors du scan. Réessayez.", "code": "erreur"},
+            status_code=500,
+        )
     return JSONResponse(resultat, status_code=200 if resultat["ok"] else 409)
 
 
@@ -205,13 +212,20 @@ async def api_sync(request: Request, db: Session = Depends(get_db)):
     if not csrf_valide(request, str(corps.get("csrf") or "")):
         return JSONResponse({"ok": False, "message": "Formulaire expiré.", "code": "csrf"}, status_code=400)
     scans = corps.get("scans") if isinstance(corps.get("scans"), list) else []
-    resultats = synchroniser(
-        db,
-        agent=agent,
-        scans=scans[:200],
-        ip=request.client.host if request.client else "",
-    )
-    return {"ok": True, "resultats": resultats}
+    try:
+        resultats = synchroniser(
+            db,
+            agent=agent,
+            scans=scans[:200],
+            ip=request.client.host if request.client else "",
+        )
+    except Exception:
+        db.rollback()
+        return JSONResponse(
+            {"ok": False, "message": "Erreur interne lors de la synchronisation.", "code": "erreur"},
+            status_code=500,
+        )
+    return JSONResponse({"ok": True, "resultats": resultats})
 
 
 @router.post("/presences/api/manuel")
@@ -222,14 +236,21 @@ async def api_manuel(request: Request, db: Session = Depends(get_db)):
     corps = await _lire_json(request)
     if not csrf_valide(request, str(corps.get("csrf") or "")):
         return JSONResponse({"ok": False, "message": "Formulaire expiré.", "code": "csrf"}, status_code=400)
-    resultat = ajouter_manuel(
-        db,
-        agent=agent,
-        matricule=str(corps.get("matricule") or ""),
-        seance_id=None,
-        raison=str(corps.get("raison") or ""),
-        type_scan=str(corps.get("type") or "entree"),
-    )
+    try:
+        resultat = ajouter_manuel(
+            db,
+            agent=agent,
+            matricule=str(corps.get("matricule") or ""),
+            seance_id=None,
+            raison=str(corps.get("raison") or ""),
+            type_scan=str(corps.get("type") or "entree"),
+        )
+    except Exception:
+        db.rollback()
+        return JSONResponse(
+            {"ok": False, "message": "Erreur interne lors de la saisie manuelle.", "code": "erreur"},
+            status_code=500,
+        )
     return JSONResponse(resultat, status_code=200 if resultat["ok"] else 409)
 
 

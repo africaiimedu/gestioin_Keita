@@ -126,3 +126,27 @@ test("la réécriture ne double pas le préfixe /portail/cartes (scan présences
   assert.match(out, /pathname === "\/portail\/cartes"/);
   assert.match(out, /\? "\/portail\/cartes"/);
 });
+
+test("refus d'accès sur l'API présences renvoie du JSON, pas une redirection HTML", async () => {
+  const app = express();
+  const cuisineOnly = { id: 2, role: "comptable", permissions_json: JSON.stringify(["kitchen.manage"]) };
+  attachCardPortal(app, () => cuisineOnly);
+  const serveur = app.listen(0, "127.0.0.1");
+  await new Promise((resolve) => serveur.once("listening", resolve));
+  try {
+    const reponse = await fetch(
+      `http://127.0.0.1:${serveur.address().port}/portail/cartes/presences/api/scan`,
+      {
+        method: "POST",
+        redirect: "manual",
+        headers: { "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ code: "x", csrf: "x" }),
+      },
+    );
+    assert.equal(reponse.status, 403);
+    assert.match(String(reponse.headers.get("content-type") || ""), /json/i);
+    assert.deepEqual(await reponse.json(), { ok: false, message: "Accès refusé.", code: "role" });
+  } finally {
+    serveur.close();
+  }
+});

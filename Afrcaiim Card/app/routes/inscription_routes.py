@@ -165,6 +165,10 @@ async def ouvrir_portail(request: Request, db: Session = Depends(get_db)):
         )
     if utilisateur is None:
         return JSONResponse({"message": "Aucun compte cartes."}, status_code=404)
+    # Ne pas régénérer le CSRF si la session pointe déjà sur le même compte :
+    # sinon le scanner (jeton dans la page) est invalidé par un poll parallèle.
+    if request.session.get("uid") == utilisateur.id and request.session.get("csrf"):
+        return {"ok": True, "role": utilisateur.role}
     request.session["uid"] = utilisateur.id
     request.session["csrf"] = secrets.token_urlsafe(32)
     return {"ok": True, "role": utilisateur.role}

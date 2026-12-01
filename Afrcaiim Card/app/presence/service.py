@@ -82,14 +82,26 @@ def _utc(moment: datetime) -> datetime:
 
 
 def lire_reglages(db: Session) -> PresenceReglages:
-    ligne = db.get(PresenceReglages, 1)
+    try:
+        ligne = db.get(PresenceReglages, 1)
+    except Exception:
+        # Colonne creneaux_json absente après un déploiement sans redémarrage complet.
+        db.rollback()
+        from app.seed import _colonnes_presence
+        _colonnes_presence()
+        ligne = db.get(PresenceReglages, 1)
     if ligne is None:
         ligne = PresenceReglages(id=1, creneaux_json=json.dumps(list(CRENEAUX_DEFAUT), ensure_ascii=False))
         db.add(ligne)
         db.flush()
-    elif not (ligne.creneaux_json or "").strip():
-        ligne.creneaux_json = json.dumps(list(CRENEAUX_DEFAUT), ensure_ascii=False)
-        db.flush()
+    else:
+        try:
+            vide = not (ligne.creneaux_json or "").strip()
+        except Exception:
+            vide = True
+        if vide:
+            ligne.creneaux_json = json.dumps(list(CRENEAUX_DEFAUT), ensure_ascii=False)
+            db.flush()
     return ligne
 
 

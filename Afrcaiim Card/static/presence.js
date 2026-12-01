@@ -209,12 +209,23 @@
     try {
       const reponse = await fetch(url, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", Accept: "application/json" },
         credentials: "same-origin",
         body: JSON.stringify(corps),
       });
+      const brut = await reponse.text();
       let data = {};
-      try { data = await reponse.json(); } catch { data = { ok: false, message: "Réponse serveur invalide." }; }
+      try {
+        data = brut ? JSON.parse(brut) : {};
+      } catch {
+        const extrait = brut.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+        data = {
+          ok: false,
+          message: extrait
+            ? `Réponse serveur invalide (${reponse.status}) : ${extrait}`
+            : `Réponse serveur invalide (${reponse.status}). Rechargez la page.`,
+        };
+      }
       debug.derniereApi = `${reponse.status} ${JSON.stringify(data).slice(0, 220)}`;
       logDebug();
       if (!reponse.ok && data.ok === undefined) {
