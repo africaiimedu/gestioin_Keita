@@ -141,7 +141,8 @@ def test_jeton_lu_depuis_le_qr_du_badge():
 
 def test_doublon_59_min_refuse_61_min_accepte():
     _etudiant_id, agent_id, _seance_id, jeton = _preparer()
-    t0 = datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc)
+    # Créneau matin : avant 8h35 (Conakry = UTC)
+    t0 = datetime(2026, 11, 30, 7, 30, tzinfo=timezone.utc)
     with SessionLocal() as db:
         agent = db.get(Utilisateur, agent_id)
         premier = enregistrer_scan(
@@ -172,7 +173,7 @@ def test_doublon_59_min_refuse_61_min_accepte():
 
 def test_deux_scans_simultanes_un_seul_accepte():
     etudiant_id, agent_id, _seance_id, jeton = _preparer()
-    t0 = datetime(2026, 11, 30, 11, 0, tzinfo=timezone.utc)
+    t0 = datetime(2026, 11, 30, 8, 10, tzinfo=timezone.utc)
 
     def coup(_):
         with SessionLocal() as db:
@@ -198,8 +199,8 @@ def test_deux_scans_simultanes_un_seul_accepte():
 
 
 def test_qr_falsifie_et_hors_seance_et_inactif():
-    _etudiant_id, agent_id, seance_id, jeton = _preparer()
-    t0 = datetime(2026, 11, 30, 12, 0, tzinfo=timezone.utc)
+    _etudiant_id, agent_id, _seance_id, jeton = _preparer()
+    t0 = datetime(2026, 11, 30, 12, 30, tzinfo=timezone.utc)
     with SessionLocal() as db:
         agent = db.get(Utilisateur, agent_id)
         faux = enregistrer_scan(
@@ -208,16 +209,13 @@ def test_qr_falsifie_et_hors_seance_et_inactif():
         )
         assert faux["ok"] is False and faux["code"] == "qr_invalide"
 
-        seance = db.get(PresenceSeance, seance_id)
-        seance.debut = time(8, 0)
-        seance.fin = time(9, 0)
-        seance.jour = date(2026, 11, 30)
-        db.commit()
+        # Hors des 3 créneaux (avant 8h35 / 13h05 / 17h30)
         hors = enregistrer_scan(
-            db, agent=agent, saisie=jeton, seance_id=seance_id, appareil="test", ip="127.0.0.1",
-            horloge=lambda: datetime(2026, 11, 30, 20, 0, tzinfo=timezone.utc), limiter=False,
+            db, agent=agent, saisie=jeton, seance_id=None, appareil="test", ip="127.0.0.1",
+            horloge=lambda: datetime(2026, 11, 30, 10, 0, tzinfo=timezone.utc), limiter=False,
         )
         assert hors["ok"] is False and hors["code"] == "hors_seance"
+        assert "8:35" in hors["message"] or "08:35" in hors["message"] or "avant" in hors["message"]
 
         carte = db.scalar(select(Carte).where(Carte.jeton == jeton))
         carte.statut = "suspendue"
@@ -231,7 +229,8 @@ def test_qr_falsifie_et_hors_seance_et_inactif():
 
 def test_synchro_hors_ligne_respecte_l_ordre_anti_doublon():
     _etudiant_id, agent_id, _seance_id, jeton = _preparer()
-    t0 = datetime(2026, 11, 30, 14, 0, tzinfo=timezone.utc)
+    # Créneau retour de pause : avant 13h05
+    t0 = datetime(2026, 11, 30, 12, 20, tzinfo=timezone.utc)
     with SessionLocal() as db:
         agent = db.get(Utilisateur, agent_id)
         # volontairement dans le désordre : le plus récent d'abord dans la liste

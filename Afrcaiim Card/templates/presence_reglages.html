@@ -6,7 +6,7 @@
 {% block contenu %}
 <section class="bloc presence">
   <h1>Réglages des présences</h1>
-  <p class="intro">Le délai anti-doublon, la marge avant le cours et la zone du campus se règlent ici.</p>
+  <p class="intro">Horaires de pointage fixes : avant <strong>8h35</strong> (début des cours), <strong>13h05</strong> (retour de pause) et <strong>17h30</strong> (sortie des classes). Le délai anti-doublon, la marge d’ouverture et la zone du campus se règlent ici.</p>
   <form id="form-reglages" class="panneau grille-form" data-csrf="{{ csrf }}">
     <label>Délai anti-doublon (minutes)
       <input name="delai_minutes" type="number" min="1" max="240" value="{{ reglages.delai_minutes }}">

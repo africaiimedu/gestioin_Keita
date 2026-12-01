@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block titre %}Présences{% endblock %}
 {% block tete %}
-<link rel="stylesheet" href="/static/presence.css?v=13">
+<link rel="stylesheet" href="/static/presence.css?v=14">
 {% endblock %}
 {% block contenu %}
 <section class="bloc presence presence-mobile" id="presence-app"
@@ -9,7 +9,7 @@
   data-geoloc="{{ 1 if reglages.geoloc_active else 0 }}"
   data-debug="{{ 1 if request.query_params.get('debug') == '1' else 0 }}">
   <h1>Présences</h1>
-  <p class="intro">Démarrez la caméra, puis présentez le QR du badge.</p>
+  <p class="intro">Pointage avant <strong>8h35</strong>, <strong>13h05</strong> et <strong>17h30</strong> (début des cours, retour de pause, sortie des classes).</p>
 
   <div class="panneau presence-scan presence-scan-seul">
     <h2>Scanner</h2>

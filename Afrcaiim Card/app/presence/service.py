@@ -30,6 +30,14 @@ ROLES_SCAN = frozenset({"admin", "securite", "scolarite", "professeur"})
 ROLES_RAPPORT = frozenset({"admin", "scolarite", "professeur"})
 ROLES_REGLAGES = frozenset({"admin", "scolarite"})
 
+# Trois pointages du jour : avant 8h35, 13h05 et 17h30 (heure de Conakry).
+# (libellé, ouverture, heure de référence pour le retard, limite de pointage)
+CRENEAUX_POINTAGE = (
+    ("Début des cours", time(7, 0), time(8, 0), time(8, 35)),
+    ("Retour de pause", time(12, 0), time(12, 45), time(13, 5)),
+    ("Sortie des classes", time(16, 30), time(17, 0), time(17, 30)),
+)
+
 _ID_LIEN = re.compile(r"/id/([A-Za-z0-9_\-]{16,120})", re.I)
 _VERIF_LIEN = re.compile(
     r"/verif/([A-Za-z0-9-]{3,40})\?(?:[^#]*&)?t=([A-Za-z0-9_\-]{20,120})",
@@ -270,6 +278,30 @@ def _fenetre(seance: PresenceSeance, marge: int) -> tuple[datetime, datetime, da
     return debut - timedelta(minutes=marge), debut, fin
 
 
+def _creneau_pointage(moment: datetime, marge_avant: int = 0) -> dict | None:
+    """Retourne le créneau actif (matin / pause / soir) ou None si hors horaires."""
+    local = _utc(moment).astimezone(FUSEAU)
+    jour = local.date()
+    marge = max(0, int(marge_avant or 0))
+    for nom, ouverture, reference, limite in CRENEAUX_POINTAGE:
+        debut = datetime.combine(jour, ouverture, tzinfo=FUSEAU) - timedelta(minutes=marge)
+        ref = datetime.combine(jour, reference, tzinfo=FUSEAU)
+        fin = datetime.combine(jour, limite, tzinfo=FUSEAU)
+        if debut <= local <= fin:
+            return {"nom": nom, "ouvert": debut, "reference": ref, "ferme": fin}
+    return None
+
+
+def _message_hors_creneau(moment: datetime) -> str:
+    local = _utc(moment).astimezone(FUSEAU)
+    limites = ", ".join(limite.strftime("%H:%M") for *_a, limite in CRENEAUX_POINTAGE)
+    return (
+        f"Hors horaire de pointage ({local.strftime('%H:%M')}). "
+        f"Le scan doit être fait avant {limites} "
+        f"(début des cours, retour de pause, sortie des classes)."
+    )
+
+
 def enregistrer_scan(
     db: Session,
     *,
@@ -353,9 +385,9 @@ def enregistrer_scan(
         db.commit()
         return _reponse(False, motif, "inactif", photo=f"/photo/{courante.jeton}", **fiche)
 
-    ouvert, debut, ferme = _fenetre(seance, reglages.marge_avant_minutes)
-    if moment < ouvert or moment > ferme:
-        motif = f"Hors séance. Le pointage est ouvert de {heure_locale(ouvert)} à {heure_locale(ferme)}."
+    creneau = _creneau_pointage(moment, reglages.marge_avant_minutes)
+    if creneau is None:
+        motif = _message_hors_creneau(moment)
         _poser(
             db, etudiant=etudiant, seance=seance, moment=moment, heure_appareil=heure_appareil,
             type_scan=type_scan, statut="refuse", motif=motif, agent_id=agent.id, appareil=appareil,
@@ -403,7 +435,9 @@ def enregistrer_scan(
         ip=ip, latitude=latitude, longitude=longitude, hors_ligne=hors_ligne,
     )
     db.commit()
-    retard = moment > debut + timedelta(minutes=max(0, int(reglages.retard_minutes or 0)))
+    retard = _utc(moment).astimezone(FUSEAU) > creneau["reference"] + timedelta(
+        minutes=max(0, int(reglages.retard_minutes or 0))
+    )
     return _identite(etudiant, courante, moment, scan, retard)
 
 
