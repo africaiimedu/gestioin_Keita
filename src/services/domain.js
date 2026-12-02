@@ -93,23 +93,16 @@ function cashOffer(current, amount, wanted = false) {
   return { ...none, apply: true, reduced: Math.max(0, current.situation.due - discount) };
 }
 
-function techInscriptionOffer(current, amount) {
-  const value = techInscriptionDiscountFor(current.student);
-  const none = { apply: false, value };
-  if (!value || hasCustomFee(current.student) || isScholar(current.discounts)) return none;
-  if (current.discounts.some((item) => item.label === TECH_INSCRIPTION_LABEL)) return none;
-  const registration = registrationFee(current.student.level, current.student.program_code, current.student.enrollment_kind);
-  const schooling = Math.max(0, current.tuition - registration);
-  if (schooling <= 0 || current.situation.paid + amount < schooling) return none;
-  return { apply: true, value };
+/** Aucune réduction d'inscription n'est appliquée d'office : un versement égal au reste affiché doit toujours passer. */
+function techInscriptionOffer() {
+  return { apply: false, value: 0 };
 }
 
 function extrasOf(current, amount, wantedCash) {
   const cash = cashOffer(current, amount, wantedCash);
-  const tech = techInscriptionOffer(current, amount);
+  const tech = techInscriptionOffer();
   const extras = [];
   if (cash.apply) extras.push({ label: CASH_LABEL, value: CASH_DISCOUNT, mode: "fixe" });
-  if (tech.apply) extras.push({ label: TECH_INSCRIPTION_LABEL, value: tech.value, mode: "fixe" });
   return { cash, tech, extras };
 }
 
@@ -2238,7 +2231,6 @@ export async function catalog(db) {
     techInscriptionRate: TECH_INSCRIPTION_RATE,
     hypotheses: [
       `Les frais d'inscription s'ajoutent à la scolarité : ${formatGnf(REGISTRATION_FEES.bachelor)} en Licence et Bachelor, ${formatGnf(REGISTRATION_FEES.techBachelor)} à AFRICAIIM Tech (CPI et MIAGE), ${formatGnf(REGISTRATION_FEES.master)} en Master. Une réinscription est de ${formatGnf(REGISTRATION_FEES.reenrollment)}, au choix à la création de la fiche. Ils sont dus en entier au premier versement, le 5 octobre.`,
-      `À AFRICAIIM Tech, dès que toute la scolarité est versée, l'inscription est réduite de ${TECH_INSCRIPTION_RATE} % automatiquement.`,
       "Bachelor hors AFRICAIIM Tech : 1re année 4 000 000 + inscription, puis 10 000 000 et 10 000 000 ; 2e année 5 000 000 + inscription, puis 10 000 000 et 10 000 000 ; 3e année 6 000 000 + inscription, puis 10 000 000 et 10 000 000. AFRICAIIM Tech garde 20 % / 40 % / 40 %.",
       "Nouvelles fiches : Bachelor 1, 2 et 3, Master 1 et Master 2. À AFRICAIIM Tech : Cycle Préparatoire Intégré (CPI 1, CPI 2) puis MIAGE 1, 2 et 3. Chaque école se règle dans Tarifs.",
       `En Licence, Bachelor, CPI et MIAGE, l'agent choisit à l'encaissement s'il y a remise : si oui, ${formatGnf(CASH_DISCOUNT)} sont déduits des frais annuels (scolarité et inscription). Le Master n'a pas de remise.`,

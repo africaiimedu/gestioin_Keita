@@ -1096,43 +1096,49 @@ test("tableau de bord : étudiants n'ayant pas payé la première tranche", asyn
   assert.equal(listed.length, after.firstInstallment.unpaid);
 });
 
-test("Africaiim Tech : solder la scolarité réduit l'inscription de 25 %, une avance de costume figure au reçu", async () => {
+test("Africaiim Tech : payer exactement le reste affiché solde la fiche sans blocage, une avance de costume figure au reçu", async () => {
   const program = await db.prepare("SELECT id FROM programs WHERE code = 'TECH'").get();
   await domain.updateSettings(db, agent, { costume_price: "800.000" });
   const partial = await domain.createStudent(db, agent, {
     lastName: "TECH", firstName: "Partiel", phone: "620000001", programId: program.id, level: "cpi_1",
-    paymentAmount: 1_000_000, method: "especes",
+    paymentAmount: 16_000_000, method: "especes",
   });
   assert.equal(partial.situation.due, 37_000_000);
+  assert.equal(partial.situation.reste, 21_000_000);
   assert.equal(partial.discounts.some((item) => item.label === "Inscription Tech"), false);
+
+  const lastPayment = await db.prepare("SELECT id FROM payments WHERE student_id = ? ORDER BY id DESC LIMIT 1").get(partial.student.id);
+  const preview = await domain.previewPaymentUpdate(db, lastPayment.id, {
+    amount: 21_000_000, paidOn: "2026-10-26",
+  }, "2026-10-26");
+  assert.equal(preview.refused, false);
+  assert.equal(preview.todayAmount, 21_000_000);
+  assert.equal(preview.paidAfter, 37_000_000);
+  assert.equal(preview.reste, 0);
+  assert.equal(preview.seal, "PAYÉ");
 
   await assert.rejects(
     () => domain.createPayment(db, agent, {
-      studentId: partial.student.id, amount: 36_000_000, paidOn: "2026-10-26", method: "especes", idempotencyKey: "tech-trop-plein",
+      studentId: partial.student.id, amount: 21_500_000, paidOn: "2026-10-26", method: "especes", idempotencyKey: "tech-trop-plein",
     }, "2026-10-26"),
-    /inscription réduite de 25 %/,
+    /supérieure à la scolarité restant à payer/,
   );
 
   const settled = await domain.createPayment(db, agent, {
-    studentId: partial.student.id, amount: 35_500_000, costumeAmount: 200_000, paidOn: "2026-10-26", method: "especes",
-    idempotencyKey: "tech-solde-inscription",
+    studentId: partial.student.id, amount: 21_000_000, costumeAmount: 200_000, paidOn: "2026-10-26", method: "especes",
+    idempotencyKey: "tech-solde-complet",
   }, "2026-10-26");
-  assert.equal(settled.after.due, 36_500_000);
-  assert.equal(settled.after.paid, 36_500_000);
+  assert.equal(settled.after.due, 37_000_000);
+  assert.equal(settled.after.paid, 37_000_000);
+  assert.equal(settled.after.reste, 0);
   assert.equal(settled.after.status, "solde");
   assert.equal(settled.costume.today, 200_000);
   assert.equal(settled.costume.reste, 600_000);
   const receipt = await db.prepare("SELECT snapshot_json FROM receipts WHERE id = ?").get(settled.receiptId);
   const snapshot = JSON.parse(receipt.snapshot_json);
-  assert.equal(snapshot.inscriptionDiscount, 500_000);
+  assert.equal(snapshot.inscriptionDiscount, 0);
   assert.equal(snapshot.costume.today, 200_000);
   assert.equal(snapshot.costume.reste, 600_000);
-  const reprint = await domain.receiptForCurrentStudent(db, {
-    ...snapshot, due: 37_000_000, resteAfter: 500_000,
-  }, { studentId: partial.student.id, paymentId: settled.paymentId });
-  assert.equal(reprint.due, 36_500_000);
-  assert.equal(reprint.paidAfter, 36_500_000);
-  assert.equal(reprint.resteAfter, 0);
 
   const alone = await domain.recordCostume(db, agent, partial.student.id, {
     amount: 150_000, paidOn: "2026-10-26", method: "especes", note: "Avance costume",

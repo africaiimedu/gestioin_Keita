@@ -1504,16 +1504,11 @@ async function showStudents(screen) {
       discountRow.hidden = scholar || isMaster();
       if (discountRow.hidden) form.cashDiscount.value = "non";
       const withDiscount = discountChosen(form);
-      const typed = Number(form.paymentAmount.value.replace(/\D/g, "") || 0);
-      const techCut = techSchool() && typed >= schoolingOf() ? Math.floor((registrationOf() * (state.catalog.techInscriptionRate || 25) + 50) / 100) : 0;
-      const techNote = techSchool()
-        ? ` Si toute la scolarité (${gnf(schoolingOf())}) est versée, l'inscription passe à ${gnf(registrationOf() - Math.floor((registrationOf() * (state.catalog.techInscriptionRate || 25) + 50) / 100))} (− 25 %).`
-        : "";
       const grant = scholar ? Number(form.scholarshipAmount.value.replace(/\D/g, "") || 0) : 0;
       const dueAfterGrant = Math.max(0, tuition - grant);
       document.querySelector("#fee-hint").textContent = scholar
         ? `Boursier : frais ${gnf(tuition)} − bourse ${gnf(grant)} = ${gnf(dueAfterGrant)} à payer. L'inscription peut encore être encaissée. La bourse n'entre pas dans l'encaissé.`
-        : `Frais annuels : ${gnf(tuition)} (scolarité ${gnf(schoolingOf())} + ${form.enrollmentKind.value === "reinscription" ? "réinscription" : "inscription"} ${gnf(registrationOf())}).${isMaster() ? " Pas de remise en Master." : (withDiscount ? ` Avec la remise : ${gnf(cashOf(tuition) - techCut)} à payer.` : " Sans remise.")}${techNote}`;
+        : `Frais annuels : ${gnf(tuition)} (scolarité ${gnf(schoolingOf())} + ${form.enrollmentKind.value === "reinscription" ? "réinscription" : "inscription"} ${gnf(registrationOf())}).${isMaster() ? " Pas de remise en Master." : (withDiscount ? ` Avec la remise : ${gnf(cashOf(tuition))} à payer.` : " Sans remise.")}`;
       document.querySelector("#payment-fields").hidden = false;
       const amount = form.paymentAmount;
       amount.required = true;
@@ -1584,12 +1579,12 @@ async function showStudents(screen) {
         const typed = Number(form.paymentAmount.value.replace(/\D/g, "") || 0);
         const tuition = tuitionOf();
         const grant = form.scholarship.checked ? Number(form.scholarshipAmount.value.replace(/\D/g, "") || 0) : 0;
-        const techCut = techSchool() && typed >= schoolingOf() ? Math.floor((registrationOf() * (state.catalog.techInscriptionRate || 25) + 50) / 100) : 0;
-        const limit = Math.max(0, (discountChosen(form) ? cashOf(tuition) : tuition) - grant - techCut);
+        const withCash = discountChosen(form) && !isMaster() && !form.scholarship.checked;
+        const limit = Math.max(0, (withCash ? cashOf(tuition) : tuition) - grant);
         if (typed > limit) {
           const notes = [];
-          if (limit < tuition - techCut) notes.push(`remise de ${gnf(state.catalog.cashDiscount || 0)} déduite`);
-          if (techCut) notes.push("inscription réduite de 25 %");
+          if (withCash) notes.push(`remise de ${gnf(state.catalog.cashDiscount || 0)} déduite`);
+          if (grant > 0) notes.push(`bourse de ${gnf(grant)} déduite`);
           const discount = notes.length ? `, ${notes.join(", ")}` : "";
           notifyOverpay(`La scolarité versée ce jour (${gnf(typed)}) est supérieure aux frais de scolarité à payer (${gnf(limit)}${discount}). Le costume est compté à part, il n'entre pas dans ce montant. La fiche n'a pas été enregistrée.`);
           return;
