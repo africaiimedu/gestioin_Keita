@@ -320,15 +320,13 @@ def qr_png(
     admin: Utilisateur = Depends(exiger_bureau),
     db: Session = Depends(get_db),
 ):
-    from app.services.pdf_carte import contenu_qr_badge
-
     personne = _personne(db, personnel_id)
     badge = badge_courant(db, personne.id)
     if badge is None:
         return Response(status_code=404)
-    charge = contenu_qr_badge(badge.jeton) if contenu == "securise" else personne.numero
+    url = url_qr(base_url(), personne.numero, badge.jeton) if contenu == "securise" else personne.numero
     return Response(
-        image_qr(charge, _teinte(encre, "#000000"), _teinte(fond, "#FFFFFF")),
+        image_qr(url, _teinte(encre, "#000000"), _teinte(fond, "#FFFFFF")),
         media_type="image/png",
         headers={"Cache-Control": "no-store"},
     )

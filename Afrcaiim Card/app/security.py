@@ -42,5 +42,4 @@ def mot_de_passe_temporaire() -> str:
 
 
 def nouveau_jeton() -> str:
-    # 24 caractères majuscules/chiffres (120 bits d'entropie) : QR Version 1 (21×21), ultra lisible.
-    return "".join(secrets.choice(_ALPHABET) for _ in range(24))
+    return secrets.token_urlsafe(32)
