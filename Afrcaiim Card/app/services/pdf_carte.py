@@ -126,7 +126,7 @@ def _charge_qr(obj: dict, etu, jeton: str, edition: int, base: str) -> str:
 
 def image_qr(url: str, encre: str = "#111111", fond: str = "#FFFFFF") -> bytes:
     code = qrcode.QRCode(
-        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        error_correction=qrcode.constants.ERROR_CORRECT_L,
         box_size=8,
         border=4,
     )
@@ -139,8 +139,8 @@ def image_qr(url: str, encre: str = "#111111", fond: str = "#FFFFFF") -> bytes:
 
 
 def _dessiner_qr(c, url: str, x, y, largeur, hauteur, encre="#111111") -> None:
-    """Modules vectoriels : le QR reste net à 300 dpi, sans pixel flou."""
-    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    """Modules vectoriels nets à 300 dpi, sans débord qui bouche les espaces blancs."""
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
     code.add_data(url)
     code.make(fit=True)
     matrice = code.get_matrix()
@@ -156,7 +156,6 @@ def _dessiner_qr(c, url: str, x, y, largeur, hauteur, encre="#111111") -> None:
     cote_aligne = pas * nombre
     origine_x = round((x + (largeur - cote_aligne) / 2) / POINT_IMPRIMANTE) * POINT_IMPRIMANTE
     origine_y = round((y + (hauteur - cote_aligne) / 2) / POINT_IMPRIMANTE) * POINT_IMPRIMANTE
-    debord = POINT_IMPRIMANTE
     chemin = c.beginPath()
     for ligne, rangee in enumerate(matrice):
         colonne = 0
@@ -170,8 +169,8 @@ def _dessiner_qr(c, url: str, x, y, largeur, hauteur, encre="#111111") -> None:
             chemin.rect(
                 origine_x + debut * pas,
                 origine_y + (nombre - 1 - ligne) * pas,
-                (colonne - debut) * pas + debord,
-                pas + debord,
+                (colonne - debut) * pas,
+                pas,
             )
     c.setFillColor(_encre(_hex(encre, "#111111")))
     c.drawPath(chemin, stroke=0, fill=1, fillMode=FILL_NON_ZERO)
@@ -1524,7 +1523,7 @@ def _texte_pvc(dessin, image, obj, etu, jeton, edition, base, boite) -> None:
 def _qr_pvc(largeur: int, hauteur: int, url: str, encre="#000000", fond="#FFFFFF"):
     from PIL import Image, ImageDraw
 
-    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_M, border=4)
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
     code.add_data(url)
     code.make(fit=True)
     matrice = code.get_matrix()
@@ -1533,9 +1532,11 @@ def _qr_pvc(largeur: int, hauteur: int, url: str, encre="#000000", fond="#FFFFFF
     if n <= 0:
         return img
     cote = min(largeur, hauteur)
-    ox = (largeur - cote) // 2
-    oy = (hauteur - cote) // 2
-    pas = cote / n
+    # Pas entier exact en pixels + bornes inclusives Pillow (x1-1, y1-1) : zéro bavure sur les blancs.
+    pas = max(2, cote // n)
+    cote_aligne = pas * n
+    ox = (largeur - cote_aligne) // 2
+    oy = (hauteur - cote_aligne) // 2
     dessin = ImageDraw.Draw(img)
     noir = _rgb_encre(encre, "#000000")
     for ligne, rangee in enumerate(matrice):
@@ -1551,8 +1552,8 @@ def _qr_pvc(largeur: int, hauteur: int, url: str, encre="#000000", fond="#FFFFFF
                 [
                     ox + debut * pas,
                     oy + ligne * pas,
-                    ox + col * pas + 0.4,
-                    oy + (ligne + 1) * pas + 0.4,
+                    ox + col * pas - 1,
+                    oy + (ligne + 1) * pas - 1,
                 ],
                 fill=noir,
             )

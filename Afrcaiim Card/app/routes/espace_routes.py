@@ -85,10 +85,12 @@ def photo(utilisateur: Utilisateur = Depends(exiger_etudiant), db: Session = Dep
 
 @router.get("/qr.png")
 def qr(utilisateur: Utilisateur = Depends(exiger_etudiant), db: Session = Depends(get_db)):
+    from app.services.pdf_carte import contenu_qr_badge
+
     etudiant, carte, _statut = _donnees(db, utilisateur)
     if etudiant is None or carte is None:
         return Response(status_code=404)
-    png = image_qr(url_qr(base_url(), etudiant.matricule, carte.jeton))
+    png = image_qr(contenu_qr_badge(carte.jeton) or url_qr(base_url(), etudiant.matricule, carte.jeton))
     return Response(png, media_type="image/png", headers={"Cache-Control": "private, no-store"})
 
 

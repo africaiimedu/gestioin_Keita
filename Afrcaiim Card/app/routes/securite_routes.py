@@ -28,6 +28,7 @@ _VERIF_CHEMIN = re.compile(
     r"/verif/([A-Za-z0-9-]{3,40})/([A-Za-z0-9_\-]{16,120})",
     re.I,
 )
+_JETON = re.compile(r"^[A-Za-z0-9_\-]{16,120}$")
 # Douchette réglée en QWERTY sur un poste AZERTY : les chiffres arrivent comme les symboles
 # de la même touche (PC et Mac) et le A devient Q.
 _AZERTY = str.maketrans({
@@ -89,6 +90,17 @@ def cible_depuis_scan(db: Session, saisie: str) -> str | None:
         if badge is None:
             return None
         return f"/id/{quote(badge.jeton, safe='_-')}"
+    if _JETON.match(texte):
+        carte = db.scalar(select(Carte).options(selectinload(Carte.etudiant)).where(Carte.jeton == texte))
+        if carte is not None:
+            return _vers_verification(carte)
+        badge = db.scalar(
+            select(BadgePersonnel)
+            .options(selectinload(BadgePersonnel.personnel))
+            .where(BadgePersonnel.jeton == texte)
+        )
+        if badge is not None:
+            return f"/id/{quote(badge.jeton, safe='_-')}"
     carte = carte_par_code(db, texte)
     return _vers_verification(carte) if carte is not None else None
 

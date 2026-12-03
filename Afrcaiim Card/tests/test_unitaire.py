@@ -639,12 +639,32 @@ def test_qr_personnalise_refuse_une_adresse():
         date_validite = date(2027, 8, 31)
 
     secret = url_qr("https://exemple.test", "AIIM-1", "jeton-secret")
-    assert _charge_qr({"contenu": "securise"}, Fiche(), "jeton-secret", 1, "https://exemple.test") == secret
+    assert _charge_qr({"contenu": "securise"}, Fiche(), "jeton-secret", 1, "https://exemple.test") == "jeton-secret"
+    assert _charge_qr({"contenu": "url"}, Fiche(), "jeton-secret", 1, "https://exemple.test") == secret
     assert "pirate" not in _charge_qr(
         {"contenu": "https://pirate.example/vol"}, Fiche(), "jeton-secret", 1, "https://exemple.test"
     )
-    assert image_qr(secret, "#004C22", "#FFFFFF").startswith(b"\x89PNG")
+    assert image_qr("jeton-secret", "#004C22", "#FFFFFF").startswith(b"\x89PNG")
     assert image_code128("AIIM-1", "#004C22", "#F4F1EA").startswith(b"\x89PNG")
+
+
+def test_qr_badge_compact_et_sans_surcharge():
+    import qrcode
+    from app.security import nouveau_jeton
+    from app.services.pdf_carte import _qr_pvc
+
+    jeton = nouveau_jeton()
+    assert len(jeton) == 24
+    assert jeton.isupper() and jeton.isalnum()
+    code = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=4)
+    code.add_data(jeton)
+    code.make(fit=True)
+    # 21x21 modules (Version 1) : QR ultra aéré et immédiatement scannable sur PVC.
+    assert code.version == 1
+    img = _qr_pvc(264, 264, jeton)
+    # La bordure blanche (quiet zone) reste bien blanche tout autour.
+    assert img.getpixel((4, 4)) == (255, 255, 255)
+    assert img.getpixel((259, 259)) == (255, 255, 255)
 
 
 def test_imprimantes_lues_en_francais_et_en_anglais():
