@@ -9,6 +9,7 @@ from __future__ import annotations
 import re
 import subprocess
 import tempfile
+import time
 from pathlib import Path
 
 _NOM_IMPRIMANTE = re.compile(
@@ -189,8 +190,73 @@ def commande_lp(
     return commande
 
 
+_DELAI_ENVOI = 18
+_MESSAGE_BLOCAGE = (
+    "La Primacy n'a pas reçu la carte : l'envoi est resté bloqué. "
+    "Vérifiez qu'elle est allumée, qu'une carte est dans le chargeur, que le ruban est en place "
+    "et que le capot est fermé, puis relancez l'impression."
+)
+
+
+def _texte_commande(*commande: str) -> str:
+    try:
+        resultat = subprocess.run(
+            commande, capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+    return f"{resultat.stdout or ''}\n{resultat.stderr or ''}"
+
+
+def _identifiant_travail(texte: str) -> str:
+    correspondance = re.search(r"([A-Za-z0-9_.]+-\d+)", texte or "")
+    return correspondance.group(1) if correspondance else ""
+
+
+def _file_imprimante(nom: str) -> str:
+    return _texte_commande("lpstat", "-p", nom, "-o", nom)
+
+
+def _envoi_bloque(texte: str) -> bool:
+    bas = (texte or "").lower()
+    return "envoi de données" in bas or "envoi de donnees" in bas or "sending data" in bas
+
+
+def _annuler_travail(cible: str) -> None:
+    if not cible:
+        return
+    try:
+        subprocess.run(
+            ["cancel", cible], capture_output=True, text=True, timeout=8, stdin=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+def _debloquer_envoi(nom: str) -> None:
+    """Un travail déjà coincé à l'envoi empêche toutes les cartes suivantes de sortir."""
+    if _envoi_bloque(_file_imprimante(nom)):
+        _annuler_travail(nom)
+        time.sleep(0.4)
+
+
+def _attendre_prise(nom: str, identifiant: str) -> tuple[bool, str]:
+    """`lp` répond dès la mise en file. On attend que la Primacy prenne vraiment les données."""
+    if not identifiant:
+        return True, nom
+    limite = time.monotonic() + _DELAI_ENVOI
+    while time.monotonic() < limite:
+        texte = _file_imprimante(nom)
+        if identifiant not in texte or not _envoi_bloque(texte):
+            return True, nom
+        time.sleep(1)
+    _annuler_travail(identifiant)
+    return False, _MESSAGE_BLOCAGE
+
+
 def envoyer(pdf: bytes, nom: str, duplex: bool, copies: int, media: str, orientation: str = "paysage") -> tuple[bool, str]:
     """Envoie le PDF CR80 au pilote choisi, dans le sens demandé, sans le réduire à une page A4."""
+    _debloquer_envoi(nom)
     with tempfile.NamedTemporaryFile(suffix=".pdf", delete=False) as tmp:
         tmp.write(pdf)
         chemin = tmp.name
@@ -208,4 +274,4 @@ def envoyer(pdf: bytes, nom: str, duplex: bool, copies: int, media: str, orienta
     if resultat.returncode != 0:
         detail = (resultat.stderr or resultat.stdout or "").strip().splitlines()
         return False, (detail[0][:180] if detail else "L'imprimante a refusé le travail.")
-    return True, nom
+    return _attendre_prise(nom, _identifiant_travail(f"{resultat.stdout}\n{resultat.stderr}"))

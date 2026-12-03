@@ -244,21 +244,35 @@ def _sur_grille(pt: float) -> float:
     return round(pt / POINT_IMPRIMANTE) * POINT_IMPRIMANTE
 
 
+def _corps_imprimante(taille: float) -> float:
+    """Corps calé sur un nombre entier de points de la tête (300 ppp)."""
+    return max(POINT_IMPRIMANTE, round(float(taille) / POINT_IMPRIMANTE) * POINT_IMPRIMANTE)
+
+
+def _police_tenue(obj: dict, taille: float) -> str:
+    """Le regular trop fin disparaît sur la résine. En dessous de 7 pt, on imprime le gras."""
+    if not obj.get("gras") and not obj.get("italique") and taille <= 7:
+        return _nom_police({**obj, "gras": True})
+    return _nom_police(obj)
+
+
 def _poser_glyphe(c, texte, x, y, police, taille, couleur, renforcer: bool = True) -> None:
-    """Les petits textes reçoivent un trait de la même encre, pour que la résine K les tienne."""
-    bloc = c.beginText()
-    bloc.setTextOrigin(x, y)
-    bloc.setFont(police, taille)
-    bloc.setFillColor(couleur)
-    if renforcer and taille <= 6.2:
-        c.setStrokeColor(couleur)
-        c.setLineWidth(POINT_IMPRIMANTE)
-        c.setLineJoin(1)
-        c.setLineCap(1)
-        bloc.setStrokeColor(couleur)
-        bloc.setTextRenderMode(2)
-    bloc.textOut(texte)
-    c.drawText(bloc)
+    """Remplissage seul : un contour (mode 2) n'est plus du texte, la Primacy le trame et les lettres bavent.
+
+    Un second passage, décalé d'un point de tête, épaissit le corps sans quitter la résine K.
+    """
+    def poser(origine_x: float) -> None:
+        bloc = c.beginText()
+        bloc.setTextOrigin(origine_x, y)
+        bloc.setFont(police, taille)
+        bloc.setFillColor(couleur)
+        bloc.setTextRenderMode(0)
+        bloc.textOut(texte)
+        c.drawText(bloc)
+
+    poser(x)
+    if renforcer and taille <= 12:
+        poser(_sur_grille(x + POINT_IMPRIMANTE))
 
 
 def _ecrire_ligne(c, texte, x, baseline, police, taille, approche, souligne, couleur, renforcer: bool = True) -> float:
@@ -977,8 +991,8 @@ def _microtexte(c, obj, etu, jeton, edition, base, x, y, largeur, hauteur) -> No
     texte = _texte_objet(obj, etu, jeton, edition, base).strip()
     if not texte:
         return
-    police = _nom_police(obj)
-    taille = float(obj.get("taille") or 2.5)
+    taille = _corps_imprimante(float(obj.get("taille") or 2.5))
+    police = _police_tenue(obj, taille)
     motif = f"{texte} · "
     ligne = ""
     while c.stringWidth(ligne + motif, police, taille) <= largeur and len(ligne) < 400:
@@ -1030,17 +1044,17 @@ def _ecrire_bloc(c, obj, etu, jeton, edition, base, x, y, largeur, hauteur) -> N
     decoupe = c.beginPath()
     decoupe.rect(x - mm(0.2), y - mm(0.4), largeur + mm(0.4), max(hauteur, 1) + mm(0.8))
     c.clipPath(decoupe, stroke=0, fill=0)
-    taille = float(obj.get("taille", 9))
+    taille = _corps_imprimante(float(obj.get("taille", 9)))
     align = obj.get("align") or "left"
     approche = float(obj.get("approche") or 0)
-    police = _nom_police(obj)
+    police = _police_tenue(obj, taille)
     couleur = _encre(_hex(obj.get("couleur"), "#1A1A1A"), taille)
     coef = float(obj.get("interligne") or 1.15)
     interligne = taille * coef
     souligne = bool(obj.get("souligne"))
     if obj.get("retour") or align == "justify":
         plus_long = max(texte.split() or [""], key=len)
-        taille = _taille(c, plus_long, police, taille, largeur, approche)
+        taille = _corps_imprimante(_taille(c, plus_long, police, taille, largeur, approche))
         interligne = taille * coef
         _paragraphe(
             c,
@@ -1057,7 +1071,7 @@ def _ecrire_bloc(c, obj, etu, jeton, edition, base, x, y, largeur, hauteur) -> N
             souligne=souligne,
         )
     else:
-        taille = _taille(c, texte, police, taille, largeur, approche)
+        taille = _corps_imprimante(_taille(c, texte, police, taille, largeur, approche))
         largeur_texte = _largeur_texte(c, texte, police, taille, approche)
         if align == "center":
             depart = x + (largeur - largeur_texte) / 2
